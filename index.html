@@ -206,6 +206,10 @@ function ombPack(c,cfg){
   return L.join("\n");
 }
 
+/* What a response must contain before it can be marked as sent (Code 6.9 and 6.19). Tested in tests/. */
+function needFor(c,r,stage){r=r||{};return [["The stage",true],["What the complaint is about",!!(c.definition||"").trim()],["A decision on every point",!!overall(r)],["Reasons for each decision",pointsOf(r).length>0&&pointsOf(r).every(p=>(p.reasons||"").trim())],["Any remedy offered",!!remedyText(r)],["Anything still to be done",!!(r.outstanding||"").trim()],[stage===1?"How to ask for stage 2":"How to go to the Ombudsman",true]]}
+function canSend(c,r,stage){return needFor(c,r,stage).every(x=>x[1])}
+
 /* ---------- Small DOM helper: every value goes in as text ---------- */
 function el(tag,attrs){const n=document.createElement(tag);if(attrs)for(const k in attrs){const v=attrs[k];if(v==null||v===false)continue;
   if(k==="text")n.textContent=v;else if(k==="class")n.className=v;else if(k.slice(0,2)==="on")n.addEventListener(k.slice(2),v);
@@ -429,7 +433,7 @@ function stageBlock(c,stage,rerender){
   /* response */
   const pre=el("pre",{class:"letter",text:responseLetter(c,cfg,stage)});
   const checks=el("ul",{class:"check"});
-  const need=()=>[["The stage",true],["What the complaint is about",!!(c.definition||"").trim()],["A decision on every point",!!overall(r)],["Reasons for each decision",pointsOf(r).length>0&&pointsOf(r).every(p=>(p.reasons||"").trim())],["Any remedy offered",!!remedyText(r)],["Anything still to be done",!!(r.outstanding||"").trim()],[stage===1?"How to ask for stage 2":"How to go to the Ombudsman",true]];
+  const need=()=>needFor(c,r,stage);
   const approve=el("button",{type:"button",text:"I have read it. Mark as sent"});
   const sentDate=el("input",{id:"sent-date-"+stage,type:"date",value:r.sent||today()});
   const soft=el("p",{class:"flag"}),overallEl=el("span",{class:"mute"});
