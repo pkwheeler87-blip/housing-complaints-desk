@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Housing complaints desk (demo)</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Schibsted+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one narrow working column; each case carries a "clock rail" of working-day ticks. */
+:root{--paper:#F2F5F4;--card:#FFFFFF;--ink:#14221F;--mute:#5A6B67;--line:#D5DEDB;--accent:#0F5C55;--accent-ink:#FFFFFF;--ok:#1E7A46;--soon:#A45F00;--late:#B3261E;--wash:#E4ECEA;
+--display:"Schibsted Grotesk","IBM Plex Sans",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--paper:#0F1716;--card:#172220;--ink:#E7EFEC;--mute:#9AACA7;--line:#2B3A37;--accent:#5CC4B6;--accent-ink:#06201D;--ok:#62C48A;--soon:#E3A64A;--late:#F28B82;--wash:#1E2C2A}}
+:root[data-theme="dark"]{color-scheme:dark;--paper:#0F1716;--card:#172220;--ink:#E7EFEC;--mute:#9AACA7;--line:#2B3A37;--accent:#5CC4B6;--accent-ink:#06201D;--ok:#62C48A;--soon:#E3A64A;--late:#F28B82;--wash:#1E2C2A}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:400 16px/1.5 var(--body);-webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.2}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-bottom:1px solid var(--line);background:var(--card)}
+.top-in{max-width:760px;margin:0 auto;padding:14px 16px 0;display:flex;flex-direction:column;gap:10px}
+.brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.brand h1{font-size:20px;font-weight:700;letter-spacing:-.01em}
+.brand small{font:500 12px var(--mono);color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.tabs{display:flex;gap:4px;overflow-x:auto}
+.tabs a{padding:8px 12px;text-decoration:none;color:var(--mute);font-weight:500;font-size:15px;border-bottom:3px solid transparent;white-space:nowrap}
+.tabs a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--accent)}
+.note{max-width:760px;margin:12px auto 0;padding:0 16px}
+.note p{margin:0;padding:10px 12px;background:var(--wash);border-left:3px solid var(--soon);font-size:14px;color:var(--ink)}
+</style>
+<header class="top">
+  <div class="top-in">
+    <div class="brand"><h1>Housing complaints desk</h1><small>Prototype · Code 2024</small></div>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#cases" data-tab="cases">Cases</a>
+      <a href="#new" data-tab="new">Log a complaint</a>
+      <a href="#yearly" data-tab="yearly">Yearly report</a>
+      <a href="#setup" data-tab="setup">Set-up</a>
+    </nav>
+  </div>
+</header>
+<div class="note"><p id="banner">Prototype for testing. It sends nothing to anyone: every letter is a draft you copy and send yourself. Use made-up names until data protection is in place.</p></div>
+
+<style>
+main{max-width:760px;margin:0 auto;padding:16px 16px 64px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card h2{font-size:17px}.card h3{font-size:15px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sp{justify-content:space-between}
+.ref{font:500 13px var(--mono);color:var(--mute)}
+.mute{color:var(--mute);font-size:14px;margin:0}
+p{margin:0}
+.pill{font:500 12px var(--mono);padding:3px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.t-ok{color:var(--ok)}.t-soon{color:var(--soon)}.t-late{color:var(--late)}.t-idle{color:var(--mute)}
+.case{border-left:4px solid var(--line);cursor:pointer;text-decoration:none;color:inherit}
+.case.t-ok{border-left-color:var(--ok)}.case.t-soon{border-left-color:var(--soon)}.case.t-late{border-left-color:var(--late)}
+.case>*{color:var(--ink)}.case .ref,.case .mute{color:var(--mute)}
+.rail{display:flex;gap:3px;flex-wrap:wrap}
+.tick{width:14px;height:20px;border-radius:2px;background:var(--wash);border:1px solid var(--line)}
+.tick.done{background:var(--accent);border-color:var(--accent)}
+.tick.over{background:var(--late);border-color:var(--late)}
+.tick.ext{border-style:dashed}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.sum b{display:block;font:700 26px var(--display);font-variant-numeric:tabular-nums}
+.sum span{font-size:13px;color:var(--mute)}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:500;min-width:0}
+label small{font-weight:400;color:var(--mute)}
+input,select,textarea{font:400 16px/1.4 var(--body);color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:8px 10px;width:100%;min-width:0}
+textarea{min-height:84px;resize:vertical}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+button{font:500 15px var(--body);padding:9px 14px;border-radius:4px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}
+button.warn{border-color:var(--late);background:transparent;color:var(--late)}
+button:disabled{opacity:.5;cursor:not-allowed}
+pre.letter{margin:0;white-space:pre-wrap;word-break:break-word;font:400 14px/1.55 var(--body);background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:12px;max-height:340px;overflow:auto}
+.step{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.step>summary{cursor:pointer;font:700 16px var(--display);display:flex;gap:8px;align-items:center;justify-content:space-between;list-style:none}
+.step>summary::-webkit-details-marker{display:none}
+.step>summary::before{content:"+";font:500 16px var(--mono);color:var(--mute);margin-right:2px}
+.step[open]>summary::before{content:"–"}
+.step>summary span.h{flex:1}
+.check{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px}
+.check li::before{content:"○ ";color:var(--mute)}
+.check li.y::before{content:"● ";color:var(--ok)}
+.view{background:var(--wash);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:8px;font-size:15px}
+.view h4{margin:0;font:500 12px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+.view ul{margin:0;padding-left:18px}
+.flag{color:var(--late);font-size:14px;font-weight:500}
+.tag{font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--soon);border:1px dashed var(--soon);padding:1px 6px;border-radius:3px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto}
+</style>
+<main id="app"><div class="card"><h2>Opening the desk…</h2><p class="mute">Loading your cases.</p></div></main>
+
+<script>
+"use strict";
+/* ---------- Rules from the Housing Ombudsman Complaint Handling Code 2024 ---------- */
+const RULES={ack:5,s1:10,s1ext:10,s2:20,s2ext:20};
+/* England and Wales bank holidays. Add each new year's dates when they are published. */
+const BANK=new Set(["2026-01-01","2026-04-03","2026-04-06","2026-05-04","2026-05-25","2026-08-31","2026-12-25","2026-12-28",
+"2027-01-01","2027-03-26","2027-03-29","2027-05-03","2027-05-31","2027-08-30","2027-12-27","2027-12-28",
+"2028-01-03","2028-04-14","2028-04-17","2028-05-01","2028-05-29","2028-08-28","2028-12-25","2028-12-26"]);
+const REMEDIES=["An apology","An explanation","Action to put right a delay","Reconsidering or changing a decision","Correcting a record","A payment","Changing a policy or practice"];
+const CATS=["Repairs","Damp and mould","Heating and hot water","Neighbours and anti-social behaviour","Staff conduct","Rent and charges","Communal areas","Other"];
+const CODE_BRIEF="Housing Ombudsman Complaint Handling Code 2024 (social landlords in England). A complaint is an expression of dissatisfaction, however made, about the standard of service, actions or lack of action by the landlord, its staff or those acting for it. Stage 1: acknowledge within 5 working days of receipt, full response within 10 working days of the acknowledgement. Stage 2: acknowledge within 5 working days of the request, final response within 20 working days of that acknowledgement. Extensions need a good reason and the resident must be told. Remedies must reflect the impact on the resident and can include an apology, an explanation, action where there was delay, reconsidering a decision, correcting records, a payment, or changing policy or practice. The landlord must say what will happen and by when, and follow it through.";
+
+/* ---------- Dates ---------- */
+const pad=n=>String(n).padStart(2,"0");
+const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const parse=s=>{const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const today=()=>iso(new Date());
+const isWD=s=>{const g=parse(s).getDay();return g!==0&&g!==6&&!BANK.has(s)};
+function addWD(s,n){const d=parse(s);let left=n;while(left>0){d.setDate(d.getDate()+1);if(isWD(iso(d)))left--}return iso(d)}
+function wdBetween(a,b){if(b<=a)return 0;const d=parse(a);let n=0;while(iso(d)<b){d.setDate(d.getDate()+1);if(isWD(iso(d)))n++}return n}
+const nice=s=>s?parse(s).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"}):"";
+
+/* ---------- Where a case stands ---------- */
+function stateOf(c,now){
+  now=now||today();
+  const mk=(label,from,days,extra,stage)=>{const due=addWD(from,days+(extra||0));const used=wdBetween(from,now);
+    const tone=now>due?"late":wdBetween(now,due)<=2?"soon":"ok";
+    return{open:true,label,from,days,extra:extra||0,due,used,tone,stage}};
+  if(c.refused)return{open:false,label:"Not accepted",tone:"idle",stage:0};
+  if(!c.esc){
+    if(!c.ack1)return mk("Acknowledge",c.received,RULES.ack,0,1);
+    if(!(c.r1&&c.r1.sent))return mk("Stage 1 response",c.ack1,RULES.s1,c.ext1?c.ext1.days:0,1);
+    return{open:false,label:"Stage 1 answered",tone:"idle",stage:1};
+  }
+  if(!c.ack2)return mk("Acknowledge stage 2",c.esc,RULES.ack,0,2);
+  if(!(c.r2&&c.r2.sent))return mk("Final response",c.ack2,RULES.s2,c.ext2?c.ext2.days:0,2);
+  return{open:false,label:c.omb&&c.omb.on?"With the Ombudsman":"Final response sent",tone:"idle",stage:2};
+}
+function timing(c){
+  const o={};
+  if(c.ack1)o.ack1=c.ack1<=addWD(c.received,RULES.ack);
+  if(c.ack1&&c.r1&&c.r1.sent)o.r1=c.r1.sent<=addWD(c.ack1,RULES.s1+(c.ext1?c.ext1.days:0));
+  if(c.esc&&c.ack2)o.ack2=c.ack2<=addWD(c.esc,RULES.ack);
+  if(c.ack2&&c.r2&&c.r2.sent)o.r2=c.r2.sent<=addWD(c.ack2,RULES.s2+(c.ext2?c.ext2.days:0));
+  return o;
+}
+
+/* ---------- Letters (always built from the boxes, never sent by this page) ---------- */
+function signoff(cfg,who){return "\n\nYours sincerely,\n"+(who||cfg.officer||"Complaints officer")+"\n"+(cfg.landlord||"")}
+function ombText(cfg){return "Housing Ombudsman Service\nPhone: "+cfg.ombPhone+"\nEmail: "+cfg.ombEmail+"\nPost: "+cfg.ombPost+"\nWebsite: www.housing-ombudsman.org.uk"}
+function ackLetter(c,cfg,stage){
+  const from=stage===1?(c.ack1||today()):(c.ack2||today());
+  const due=addWD(from,stage===1?RULES.s1:RULES.s2);
+  return "Reference: "+c.ref+"\n\nDear "+c.resident+",\n\n"+
+  (stage===1?"Thank you for your complaint, which we received on "+nice(c.received)+". We are treating it as a complaint at stage 1 of our complaints process."
+            :"You asked us on "+nice(c.esc)+" to look at your complaint again. We are now considering it at stage 2, which is our final stage. You do not need to tell us why you want this.")+
+  "\n\nThis is our understanding of your complaint:\n"+(c.definition||"[say what the complaint is about]")+
+  "\n\nThe outcome you have asked for:\n"+(c.outcome||"[say what the resident wants]")+
+  "\n\nIf we have misunderstood anything, please tell us."+
+  (c.notOurs?"\n\nParts we are not responsible for:\n"+c.notOurs:"")+
+  "\n\nYou will have our "+(stage===1?"full response":"final response")+" by "+nice(due)+"."+
+  (stage===2&&c.handler2?"\n\nYour complaint will be reviewed by "+c.handler2+", who was not involved at stage 1.":"")+
+  signoff(cfg,stage===2?c.handler2:c.handler1);
+}
+function responseLetter(c,cfg,stage){
+  const r=(stage===1?c.r1:c.r2)||{};
+  const rem=(r.remedies||[]).length?"\n- "+r.remedies.join("\n- "):"";
+  return "Reference: "+c.ref+"\n\nDear "+c.resident+",\n\n"+
+  "Complaint stage\nThis is our "+(stage===1?"stage 1 response":"stage 2 response. It is our final response")+".\n\n"+
+  "What your complaint is about\n"+(c.definition||"[missing]")+"\n\n"+
+  "Our decision\n"+(r.decision?"Your complaint is "+r.decision+".":"[missing]")+"\n\n"+
+  "Why we reached this decision\n"+(r.reasons||"[missing]")+"\n\n"+
+  "What we will do to put things right\n"+(r.remedy||"[missing]")+rem+"\n\n"+
+  "What is still to be done, and by when\n"+(r.outstanding||"[missing]")+"\n\n"+
+  (stage===1?"If you are not satisfied\nYou can ask us to look at your complaint again at stage 2. You do not need to give a reason. Contact "+(cfg.officer||"the complaints officer")+(cfg.contact?" at "+cfg.contact:"")+"."
+            :"If you are still not satisfied\nYou can now ask the Housing Ombudsman to look at your complaint. The service is free and independent.\n\n"+ombText(cfg))+
+  signoff(cfg,stage===2?c.handler2:c.handler1);
+}
+function extLetter(c,cfg,stage){
+  const e=(stage===1?c.ext1:c.ext2)||{};const from=stage===1?c.ack1:c.ack2;
+  const due=from?addWD(from,(stage===1?RULES.s1:RULES.s2)+(e.days||0)):"";
+  return "Reference: "+c.ref+"\n\nDear "+c.resident+",\n\nWe need more time to answer your complaint properly.\n\nThe reason:\n"+(e.reason||"[give the reason]")+
+  "\n\nYou will now have our response by "+nice(due)+". We will keep you updated before then.\n\nYou can contact the Housing Ombudsman at any time:\n\n"+ombText(cfg)+signoff(cfg,stage===2?c.handler2:c.handler1);
+}
+function refuseLetter(c,cfg){
+  return "Reference: "+c.ref+"\n\nDear "+c.resident+",\n\nThank you for contacting us on "+nice(c.received)+". We have decided not to consider this under our complaints process.\n\nThe reason:\n"+(c.refused||"[give the reason]")+
+  "\n\nIf you disagree with this decision, you can take it to the Housing Ombudsman:\n\n"+ombText(cfg)+signoff(cfg);
+}
+function ombPack(c,cfg){
+  const L=["CASE FILE FOR THE HOUSING OMBUDSMAN","Landlord: "+(cfg.landlord||""),"Reference: "+c.ref,"Resident: "+c.resident+", "+(c.address||""),"","CHRONOLOGY"];
+  const ev=[[c.received,"Complaint received ("+(c.channel||"")+")"],[c.ack1,"Stage 1 acknowledged"],[c.r1&&c.r1.sent,"Stage 1 response sent"],[c.esc,"Stage 2 requested"],[c.ack2,"Stage 2 acknowledged"],[c.r2&&c.r2.sent,"Final response sent"]];
+  ev.filter(e=>e[0]).forEach(e=>L.push(nice(e[0])+": "+e[1]));
+  L.push("","THE COMPLAINT",c.definition||"","","OUTCOME SOUGHT",c.outcome||"","","THE LANDLORD'S POSITION",(c.omb&&c.omb.position)||"[the landlord writes this in their own words]");
+  if(c.r1&&c.r1.sent)L.push("","STAGE 1 RESPONSE","",responseLetter(c,cfg,1));
+  if(c.r2&&c.r2.sent)L.push("","STAGE 2 RESPONSE","",responseLetter(c,cfg,2));
+  return L.join("\n");
+}
+
+/* ---------- Small DOM helper: every value goes in as text ---------- */
+function el(tag,attrs){const n=document.createElement(tag);if(attrs)for(const k in attrs){const v=attrs[k];if(v==null||v===false)continue;
+  if(k==="text")n.textContent=v;else if(k==="class")n.className=v;else if(k.slice(0,2)==="on")n.addEventListener(k.slice(2),v);
+  else if(k==="value")n.value=v;else if(k==="checked"||k==="open"||k==="disabled")n[k]=!!v;else n.setAttribute(k,v)}
+  for(let i=2;i<arguments.length;i++){const ch=arguments[i];if(ch==null||ch===false)continue;
+    (Array.isArray(ch)?ch:[ch]).forEach(x=>{if(x!=null&&x!==false)n.append(x.nodeType?x:document.createTextNode(String(x)))})}
+  return n}
+function field(label,id,value,opts){opts=opts||{};
+  const input=opts.area?el("textarea",{id,value:value||"",rows:opts.rows||3}):opts.options?el("select",{id},opts.options.map(o=>el("option",{value:o,text:o}))):el("input",{id,type:opts.type||"text",value:value||""});
+  if(opts.options)input.value=value||opts.options[0];
+  if(opts.oninput)input.addEventListener("input",()=>opts.oninput(input.value));
+  if(opts.onchange)input.addEventListener("change",()=>opts.onchange(input.value));
+  return el("label",{for:id},label,opts.hint?el("small",{text:opts.hint}):null,input)}
+function copyBtn(getText){const b=el("button",{class:"ghost",type:"button",text:"Copy letter"});
+  b.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(getText());b.textContent="Copied"}catch(e){b.textContent="Select the text and copy it"}setTimeout(()=>b.textContent="Copy letter",2200)});return b}
+
+/* ---------- State and storage ---------- */
+const DEFAULT_CFG={landlord:"",officer:"",contact:"",mrc:"",reviewer:"",yearEnd:"3",ombPhone:"0300 111 3000",ombEmail:"info@housing-ombudsman.org.uk",ombPost:"PO Box 1484, Unit D, Preston, PR2 0ET"};
+const S={cases:{},cfg:Object.assign({},DEFAULT_CFG),loaded:false,saving:false,db:null,sample:null,busy:"",err:""};
+let stale=false;
+const typing=()=>{const a=document.activeElement;return a&&document.getElementById("app").contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)};
+function banner(t){document.getElementById("banner").textContent=t}
+async function saveCase(c){S.cases[c.id]=c;if(!S.db)return;try{await S.db.doc("cases/"+c.id).set(JSON.parse(JSON.stringify(c)))}catch(e){banner("That change could not be saved ("+(e&&e.message||"storage error")+"). It is kept on this screen only.")}}
+async function saveCfg(){if(!S.db)return;try{await S.db.doc("setup/main").set(JSON.parse(JSON.stringify(S.cfg)))}catch(e){banner("Set-up could not be saved. It is kept on this screen only.")}}
+async function removeCase(id){delete S.cases[id];if(S.db){try{await S.db.doc("cases/"+id).delete()}catch(e){}}location.hash="#cases";render()}
+function nextRef(){const y=new Date().getFullYear();let n=0;Object.values(S.cases).forEach(c=>{const m=/-(\d+)$/.exec(c.ref||"");if(m)n=Math.max(n,+m[1])});return "HC-"+y+"-"+String(n+1).padStart(3,"0")}
+
+function demoSeeds(){
+  const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);let s=iso(d);while(!isWD(s)){d.setDate(d.getDate()-1);s=iso(d)}return s};
+  const clerk="Jean Whitcombe, Clerk to the Trustees";
+  return{cfg:Object.assign({},DEFAULT_CFG,{landlord:"Example Almshouse Charity",officer:clerk,contact:"01234 555 010 or clerk@example-almshouse.org",mrc:"David Okafor, Trustee",reviewer:"Helen Park, Chair of Trustees"}),cases:{
+   "c-example1":{id:"c-example1",ref:"HC-DEMO-001",example:true,resident:"Ms Priya Shah",address:"Flat 4, Bell Court",received:ago(53),channel:"Email",category:"Repairs",summary:"My kitchen tap has been leaking for weeks. I reported it three times and nobody came. The cupboard underneath is now swollen and smells.",definition:"You reported a leaking kitchen tap three times over five weeks. No one attended until the seventh week. The cupboard under the sink has been damaged by the leak.",outcome:"The tap fixed, the cupboard replaced, and an apology for the wait.",handler1:clerk,ack1:ago(51),account:"Tenant first emailed about the tap 52 days before the plumber attended. Our handyman was off sick and the job was not passed on. Two reminders were read but not actioned. Plumber replaced the tap. Cupboard base is swollen and needs replacing. Our repairs policy says non-urgent repairs within 28 days.",r1:{decision:"upheld",reasons:"Our repairs policy says we will complete a repair like this within 28 days. The tap was replaced 52 days after you first told us. Your two reminders were not acted on. That is longer than it should have taken.",remedy:"We are sorry for the delay and for not replying to your reminders. We will replace the damaged cupboard base at our cost.",outstanding:"A joiner will replace the cupboard base within three weeks. We will phone you to agree a day.",remedies:["An apology","Action to put right a delay"],sent:ago(38)},esc:ago(24),handler2:"Helen Park, Chair of Trustees",ack2:ago(22),actions:[{text:"Replace the cupboard base",due:ago(17),done:""}],learning:"Repair reports now go to a shared inbox so they are not missed when one person is away."},
+   "c-example2":{id:"c-example2",ref:"HC-DEMO-002",example:true,resident:"Mr Tomasz Nowak",address:"2 Orchard Cottages",received:ago(25),channel:"Phone",category:"Damp and mould",summary:"There is black mould on my bedroom wall and ceiling. I told the warden weeks ago and was told to open the windows. It has got worse and my chest is bad.",definition:"You told us some weeks ago about mould in your bedroom. You were advised to ventilate the room. The mould has spread and you are worried about your health.",outcome:"Someone to find the cause and treat the mould properly.",needs:"Aged 78, has asthma. Prefers phone calls to letters.",handler1:clerk,ack1:ago(23),account:"Warden recalls Mr Nowak mentioning mould about seven weeks before he complained, and advising ventilation. Nothing was written down and no inspection was booked. Surveyor visited eight days after the complaint and found a blocked gutter letting water into the wall. Gutter cleared two days later. Mould wash and redecoration not yet booked."},
+   "c-example3":{id:"c-example3",ref:"HC-DEMO-003",example:true,resident:"Mrs Edith Marlow",address:"Flat 1, Bell Court",received:ago(4),channel:"Letter",category:"Heating and hot water",summary:"My storage heater in the sitting room has not worked properly since the cold snap. I have asked twice and I am sitting in my coat.",definition:"Your sitting room storage heater has not been working properly and you have asked us twice to repair it.",outcome:"The heater repaired or replaced quickly.",handler1:clerk}}};
+}
+function bootLocal(){
+  const KEY="housing-complaints-desk-demo-v1";let store=null;
+  try{store=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){}
+  if(!store||!store.cases)store=demoSeeds();
+  const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}};
+  S.cases=store.cases;S.cfg=Object.assign({},DEFAULT_CFG,store.cfg||{});store.cfg=S.cfg;
+  S.db={doc:p=>({set:async v=>{if(p==="setup/main")store.cfg=v;else store.cases[p.slice(6)]=v;keep()},delete:async()=>{delete store.cases[p.slice(6)];keep()}})};
+  S.loaded=true;
+  banner("Public demo with made-up cases. Your changes are saved in this browser only and go nowhere else. It sends nothing to anyone. The AI 'fair view' is switched off in this demo.");
+  const reset=document.createElement("button");reset.type="button";reset.className="ghost";reset.textContent="Reset the demo";reset.style.marginTop="8px";
+  reset.addEventListener("click",()=>{try{localStorage.removeItem(KEY)}catch(e){}location.hash="#cases";location.reload()});
+  document.querySelector(".note").append(reset);
+  render();
+}
+async function boot(){
+  if(!(window.claude&&window.claude.use)){bootLocal();return}
+  const use=n=>window.claude&&window.claude.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+  use("sample").then(s=>{S.sample=s;if(!typing())render()});
+  const timer=setTimeout(()=>{if(!S.loaded){S.loaded=true;banner("Storage did not answer, so nothing is being saved. Changes last only while this page is open.");render()}},10000);
+  const db=await use("db");
+  if(!db){clearTimeout(timer);S.loaded=true;banner("Not saving: this view has no storage, so changes last only while the page is open. Every letter is a draft you copy and send yourself.");render();return}
+  S.db=db;
+  try{
+    db.collection("cases").onSnapshot(snap=>{clearTimeout(timer);const m={};snap.docs.forEach(d=>{const v=d.data();if(v&&v.id)m[v.id]=JSON.parse(JSON.stringify(v))});
+      if(typing()){const cur=location.hash.slice(1);Object.keys(m).forEach(id=>{if(id!==cur)S.cases[id]=m[id]});stale=true}else{S.cases=m}
+      S.loaded=true;if(!typing())render()},()=>{clearTimeout(timer);S.loaded=true;banner("Storage could not be read. Changes last only while this page is open.");S.db=null;render()});
+    db.doc("setup/main").onSnapshot(snap=>{if(snap.exists&&!typing()){S.cfg=Object.assign({},DEFAULT_CFG,snap.data());render()}},()=>{});
+  }catch(e){clearTimeout(timer);S.loaded=true;S.db=null;render()}
+}
+document.addEventListener("focusout",()=>setTimeout(()=>{if(stale&&!typing()){stale=false;render()}},50));
+
+/* ---------- Views ---------- */
+function pill(st){return el("span",{class:"pill t-"+st.tone,text:st.open?(st.tone==="late"?"Overdue · ":"Due ")+nice(st.due).replace(/ \d{4}$/,""):st.label})}
+function rail(st){if(!st.open)return null;const total=st.days+st.extra;const box=el("div",{class:"rail","aria-hidden":"true"});
+  for(let i=1;i<=Math.max(total,Math.min(st.used,total+6));i++)box.append(el("span",{class:"tick"+(i<=st.used?(i>total?" over":" done"):"")+(i>st.days&&i<=total?" ext":"")}));
+  return el("div",{},box,el("p",{class:"mute",text:st.label+": working day "+Math.min(st.used,99)+" of "+total+", due "+nice(st.due)+(st.extra?" (includes "+st.extra+" extra days)":"")}))}
+
+function viewCases(){
+  const list=Object.values(S.cases).sort((a,b)=>{const x=stateOf(a),y=stateOf(b);if(x.open!==y.open)return x.open?-1:1;return x.open?(x.due<y.due?-1:1):(a.received<b.received?1:-1)});
+  const open=list.filter(c=>stateOf(c).open),late=open.filter(c=>stateOf(c).tone==="late"),soon=open.filter(c=>stateOf(c).tone==="soon");
+  const out=[el("div",{class:"sum"},el("div",{},el("b",{text:open.length}),el("span",{text:"open"})),el("div",{},el("b",{class:late.length?"t-late":"",text:late.length}),el("span",{text:"past a deadline"})),el("div",{},el("b",{class:soon.length?"t-soon":"",text:soon.length}),el("span",{text:"due within 2 working days"})))];
+  if(!list.length)out.push(el("div",{class:"card"},el("h2",{text:"No complaints logged yet"}),el("p",{class:"mute",text:"When a resident complains, log it here. The clock starts from the day you received it."}),el("div",{class:"row"},el("button",{type:"button",text:"Log a complaint",onclick:()=>{location.hash="#new"}}))));
+  list.forEach(c=>{const st=stateOf(c);
+    out.push(el("a",{class:"card case t-"+st.tone,href:"#"+c.id},
+      el("div",{class:"row sp"},el("span",{class:"ref",text:c.ref+(st.stage?" · stage "+st.stage:"")}),pill(st)),
+      el("h2",{},c.resident," ",c.example?el("span",{class:"tag",text:"Example"}):null),
+      el("p",{class:"mute",text:(c.category||"")+" · "+(c.address||"")}),
+      st.open?el("p",{text:"Next: "+st.label.toLowerCase()}):el("p",{class:"mute",text:st.label}),
+      (c.actions||[]).filter(a=>!a.done).length?el("p",{class:(c.actions||[]).some(a=>!a.done&&a.due&&a.due<today())?"flag":"mute",text:(c.actions||[]).filter(a=>!a.done).length+" promised action(s) still open"}):null))});
+  return out;
+}
+
+function viewNew(){
+  const d={resident:"",address:"",received:today(),channel:"Email",category:CATS[0],summary:"",definition:"",outcome:"",handler1:S.cfg.officer||""};
+  const old=()=>d.issueDate&&wdBetween(d.issueDate,d.received)>0&&parse(d.received)-parse(d.issueDate)>365*864e5;
+  const warn=el("p",{class:"flag"});
+  const form=el("form",{class:"card",onsubmit:async e=>{e.preventDefault();
+      if(!d.resident.trim()||!d.summary.trim()){warn.textContent="Add the resident's name and what they said.";return}
+      const id="c-"+Date.now().toString(36);
+      const c=Object.assign({id,ref:nextRef(),created:today(),definition:d.definition||d.summary},d);
+      await saveCase(c);location.hash="#"+id;render()}},
+    el("h2",{text:"Log a complaint"}),
+    el("p",{class:"mute",text:"A complaint is any expression of dissatisfaction, however it is made. The resident does not have to use the word complaint. A first report of a problem, such as a broken boiler, is a service request. It becomes a complaint when they are unhappy with how you dealt with it, or if they ask to complain."}),
+    el("div",{class:"grid2"},field("Resident's name","n-resident",d.resident,{oninput:v=>d.resident=v}),field("Home address","n-address",d.address,{oninput:v=>d.address=v})),
+    el("div",{class:"grid2"},field("Date you received it","n-received",d.received,{type:"date",oninput:v=>{d.received=v||today();chk()}}),field("How it arrived","n-channel",d.channel,{options:["Email","Phone","Letter","In person","Through someone else","Social media"],onchange:v=>d.channel=v})),
+    el("div",{class:"grid2"},field("About","n-category",d.category,{options:CATS,onchange:v=>d.category=v}),field("When the problem happened","n-issue","",{type:"date",hint:"Leave blank if it is ongoing",oninput:v=>{d.issueDate=v;chk()}})),
+    field("What the resident said","n-summary",d.summary,{area:true,rows:4,hint:"Their own words where you can",oninput:v=>d.summary=v}),
+    field("What they want to happen","n-outcome",d.outcome,{area:true,rows:2,oninput:v=>d.outcome=v}),
+    field("Anything about the resident you should allow for","n-needs","",{area:true,rows:2,hint:"Age, health, disability, language, how they prefer to be contacted. The Code asks you to record adjustments you agree.",oninput:v=>d.needs=v}),
+    field("Is someone acting for them?","n-rep","",{hint:"Name and relationship, if a relative, friend or adviser is complaining on their behalf",oninput:v=>d.rep=v}),
+    field("Who will handle stage 1","n-handler",d.handler1,{oninput:v=>d.handler1=v}),
+    warn,
+    el("div",{class:"row"},el("button",{type:"submit",text:"Log it and start the clock"})));
+  function chk(){warn.textContent=old()?"This is more than 12 months old. You may decline it, but the Code asks you to consider using discretion. You can still log it and decide.":""}
+  return [form];
+}
+
+function stageBlock(c,stage,rerender){
+  const cfg=S.cfg,ackKey=stage===1?"ack1":"ack2",rKey=stage===1?"r1":"r2",eKey=stage===1?"ext1":"ext2",hKey=stage===1?"handler1":"handler2";
+  c[rKey]=c[rKey]||{decision:"",reasons:"",remedy:"",outstanding:"",remedies:[]};
+  const r=c[rKey],start=stage===1?c.received:c.esc,out=[];
+  const save=()=>saveCase(c);
+  /* acknowledgement */
+  const ackPre=el("pre",{class:"letter",text:ackLetter(c,cfg,stage)});
+  const ackDate=el("input",{id:"ack-date-"+stage,type:"date",value:c[ackKey]||today()});
+  const ackLate=c[ackKey]&&c[ackKey]>addWD(start,RULES.ack);
+  out.push(el("details",{class:"step",open:!c[ackKey]},
+    el("summary",{},el("span",{class:"h",text:"Acknowledgement"}),c[ackKey]?el("span",{class:"pill "+(ackLate?"t-late":"t-ok"),text:"Sent "+nice(c[ackKey]).replace(/ \d{4}$/,"")}):el("span",{class:"pill t-soon",text:"By "+nice(addWD(start,RULES.ack)).replace(/ \d{4}$/,"")})),
+    el("p",{class:"mute",text:"Due within "+RULES.ack+" working days. It sets out your understanding of the complaint and makes no judgement, so it is the one letter that could safely go out on its own."}),
+    field("Your understanding of the complaint","def-"+stage,c.definition,{area:true,oninput:v=>{c.definition=v;ackPre.textContent=ackLetter(c,cfg,stage)},onchange:save}),
+    field("Anything in it you are not responsible for","notours-"+stage,c.notOurs,{area:true,rows:2,hint:"Leave blank if none",oninput:v=>{c.notOurs=v;ackPre.textContent=ackLetter(c,cfg,stage)},onchange:save}),
+    ackPre,
+    ackLate?el("p",{class:"flag",text:"This went out after the "+RULES.ack+" working day limit. It will show in the yearly report."}):null,
+    el("div",{class:"row"},copyBtn(()=>ackPre.textContent),el("label",{for:"ack-date-"+stage},"Sent on",ackDate),
+      el("button",{type:"button",text:c[ackKey]?"Change sent date":"Mark as sent",onclick:async()=>{c[ackKey]=ackDate.value||today();await save();rerender()}}))));
+  if(!c[ackKey])return out;
+
+  /* fair view */
+  c.views=c.views||[];
+  const mine=c.views.filter(v=>v.stage===stage);
+  const viewBox=el("div",{class:"step-body"});
+  const drawViews=()=>{viewBox.replaceChildren(...mine.map((v,i)=>{const w=v.view||{};const ul=a=>el("ul",{},(a||[]).map(t=>el("li",{text:String(t)})));
+    return el("div",{class:"view"},el("h4",{text:(i?"Second look":"First view")+" · "+nice(v.at)}),el("p",{},el("b",{text:"Likely outcome if escalated: "+(w.likely_outcome||"cannot say yet")})),el("p",{text:w.summary||""}),
+      el("h4",{text:"What would be expected"}),ul(w.expected),el("h4",{text:"What the record shows"}),ul(w.record_shows),
+      (w.gaps||[]).length?el("h4",{text:"Not yet known"}):null,(w.gaps||[]).length?ul(w.gaps):null,
+      el("h4",{text:"Ways to put it right"}),ul(w.put_right),v.disagree?el("p",{class:"mute",text:"Your reasons for disagreeing: "+v.disagree}):null)}))};
+  drawViews();
+  const status=el("p",{class:"mute"});
+  const disagree=el("textarea",{id:"disagree-"+stage,rows:3,value:""});
+  async function getView(second){
+    if(!S.sample){status.textContent="Drafting help is not available in this view.";return}
+    if(!(c.account||"").trim()){status.textContent="Write what happened first, with dates. The view can only use what you give it.";return}
+    if(second&&!disagree.value.trim()){status.textContent="Say why you disagree, then ask for a second look.";return}
+    status.textContent="Reading the case…";
+    const prev=mine.length?mine[mine.length-1].view:null;
+    const prompt="You are helping the complaints officer of a small social landlord in England reach a fair view of a complaint before replying to the resident.\n\nRules:\n"+CODE_BRIEF+
+    "\n\nHow to write:\n- Be fair to both sides. Do not lean towards the landlord because the landlord is reading this.\n- Use only the facts below. If something you need is missing, list it under gaps and do not guess.\n- Write neutrally: say what would be expected and what the record shows. Avoid words such as fault, failure, guilty or blame.\n- The resident or the Ombudsman may read this note later. Write nothing that would be awkward if they did.\n- Where the two sides' accounts differ, or nothing was written down, say so, and say which account is more likely on the balance of probabilities and why. A missing record is itself something the record shows.\n- Take the resident's age, health and other circumstances into account when judging how quickly the landlord should have acted and the impact on them.\n- Give credit for what the landlord did well or promptly.\n- If work is still outstanding, say so, and include it in put_right with a suggested timescale.\n- If a payment would be proportionate, give an indicative range in pounds in put_right and the reasons for it. It is a guide for the landlord, not a tariff.\n- Plain English, short sentences. This is not legal advice.\n\nCASE\nStage: "+stage+"\nResident's circumstances: "+(c.needs||"none recorded")+"\nFurther points raised: "+(c.more||"none")+"\nReceived: "+c.received+"\nAbout: "+c.category+"\nResident's words: "+c.summary+"\nComplaint as defined: "+c.definition+"\nOutcome sought: "+c.outcome+"\nLandlord's account of what happened: "+c.account+
+    (stage===2&&c.r1?"\nStage 1 decision: "+c.r1.decision+". Reasons given: "+c.r1.reasons+". Remedy offered: "+c.r1.remedy:"")+
+    (second?"\n\nYour earlier view: "+JSON.stringify(prev)+"\nThe landlord disagrees and says: "+disagree.value+"\nLook again honestly. Change your view only where their reasons or new facts justify it, and say what changed. The landlord's size, budget or workload does not change what was expected. Disputed facts and evidence can. If their reasons do not change the view, say so plainly.":"")+
+    "\n\nReply with JSON only, in this shape: {\"likely_outcome\":\"upheld\" or \"partly upheld\" or \"not upheld\" or \"cannot say yet\",\"summary\":\"two sentences\",\"expected\":[up to 4 short points],\"record_shows\":[up to 5 short points],\"gaps\":[facts still needed, may be empty],\"put_right\":[up to 4 practical steps, may be empty]}";
+    try{const v=await S.sample.json(prompt,{cache:false});
+      const rec={stage,at:today(),view:v&&typeof v==="object"?v:{summary:String(v)},disagree:second?disagree.value:""};
+      c.views.push(rec);mine.push(rec);await save();drawViews();status.textContent="";disagree.value=""}
+    catch(e){status.textContent=e&&e.code==="rate_limited"?"Too many requests just now. Try again in a minute.":e&&e.code==="not_granted"?"Drafting help was not allowed for this page.":"That did not work. Try again."}
+  }
+  out.push(el("details",{class:"step",open:!r.sent},
+    el("summary",{},el("span",{class:"h",text:"What happened, and a fair view"}),mine.length?el("span",{class:"pill t-idle",text:mine.length>1?"Second look done":"View ready"}):null),
+    field("Your account of what happened","account-"+stage,c.account,{area:true,rows:5,hint:"Dates, who did what, what was promised, what is still outstanding",oninput:v=>c.account=v,onchange:save}),
+    S.sample?el("p",{class:"mute",text:"The view is written to be fair to both sides. It is a private working note, but assume the resident or the Ombudsman could ask to see it."}):el("p",{class:"mute",text:"Drafting help is not available in this view. You can still write the response yourself below."}),
+    viewBox,
+    S.sample?el("div",{class:"row"},mine.length?null:el("button",{type:"button",text:"Get a fair view",onclick:()=>getView(false)})):null,
+    S.sample&&mine.length===1?el("label",{for:"disagree-"+stage},"Disagree? Say why",disagree):null,
+    S.sample&&mine.length===1?el("div",{class:"row"},el("button",{class:"ghost",type:"button",text:"Ask for a second look",onclick:()=>getView(true)})):null,
+    status));
+
+  /* extension */
+  const ext=c[eKey]||{days:0,reason:""},maxExt=stage===1?RULES.s1ext:RULES.s2ext;
+  const extPre=el("pre",{class:"letter",text:extLetter(Object.assign({},c,{[eKey]:ext}),cfg,stage)});
+  const drawExt=()=>{extPre.textContent=extLetter(Object.assign({},c,{[eKey]:ext}),cfg,stage)};
+  out.push(el("details",{class:"step"},
+    el("summary",{},el("span",{class:"h",text:"Need more time?"}),c[eKey]&&c[eKey].days?el("span",{class:"pill t-soon",text:"+"+c[eKey].days+" days"}):null),
+    el("p",{class:"mute",text:"You can add up to "+maxExt+" working days if you have a good reason and tell the resident, with the Ombudsman's contact details."}),
+    el("div",{class:"grid2"},field("Extra working days","extdays-"+stage,String(ext.days||""),{type:"number",oninput:v=>{ext.days=Math.max(0,Math.min(maxExt,parseInt(v,10)||0));drawExt()}}),field("Reason","extreason-"+stage,ext.reason,{oninput:v=>{ext.reason=v;drawExt()}})),
+    extPre,
+    el("div",{class:"row"},copyBtn(()=>extPre.textContent),el("button",{type:"button",text:"Record the extension",onclick:async()=>{if(!ext.days||!ext.reason.trim())return;c[eKey]={days:ext.days,reason:ext.reason,told:today()};await save();rerender()}}))));
+
+  /* response */
+  const pre=el("pre",{class:"letter",text:responseLetter(c,cfg,stage)});
+  const checks=el("ul",{class:"check"});
+  const need=()=>[["The stage",true],["What the complaint is about",!!(c.definition||"").trim()],["The decision",!!r.decision],["Reasons for the decision",!!(r.reasons||"").trim()],["Any remedy offered",!!(r.remedy||"").trim()],["Anything still to be done",!!(r.outstanding||"").trim()],[stage===1?"How to ask for stage 2":"How to go to the Ombudsman",true]];
+  const approve=el("button",{type:"button",text:"I have read it. Mark as sent"});
+  const sentDate=el("input",{id:"sent-date-"+stage,type:"date",value:r.sent||today()});
+  const redraw=()=>{pre.textContent=responseLetter(c,cfg,stage);const n=need();checks.replaceChildren(...n.map(x=>el("li",{class:x[1]?"y":"",text:x[0]})));approve.disabled=!n.every(x=>x[1])};
+  const dStatus=el("p",{class:"mute"});
+  async function draft(){
+    if(!S.sample)return;dStatus.textContent="Drafting…";
+    const v=mine.length?mine[mine.length-1].view:null;
+    const prompt="Draft the four parts of a "+(stage===1?"stage 1":"stage 2 final")+" complaint response from a small social landlord in England to a resident.\n\nRules:\n"+CODE_BRIEF+"\n\nWrite to the resident as 'you', from the landlord as 'we'. Plain English, short sentences, respectful, no jargon. Use only the facts given. Where a date or amount is not known, write [date] or [amount] for the landlord to fill in. Do not promise anything the landlord's account does not support.\n\nComplaint: "+c.definition+"\nOutcome sought: "+c.outcome+"\nLandlord's account: "+(c.account||"")+"\nWorking view of the case: "+JSON.stringify(v)+
+    "\n\nReply with JSON only: {\"decision\":\"upheld\" or \"partly upheld\" or \"not upheld\",\"reasons\":\"one or two short paragraphs\",\"remedy\":\"what the landlord will do to put things right, or say that no remedy is offered and why\",\"outstanding\":\"what is still to be done and by when, or 'Nothing further is outstanding.'\"}";
+    try{const j=await S.sample.json(prompt,{cache:false});
+      if(j&&typeof j==="object"){["decision","reasons","remedy","outstanding"].forEach(k=>{if(typeof j[k]==="string")r[k]=j[k]});await save();rerender()}else dStatus.textContent="That did not work. Try again."}
+    catch(e){dStatus.textContent=e&&e.code==="rate_limited"?"Too many requests just now. Try again in a minute.":"That did not work. Try again."}
+  }
+  const sameHandler=stage===2&&c.handler2&&c.handler1&&c.handler2.trim().toLowerCase()===c.handler1.trim().toLowerCase();
+  const rLate=r.sent&&r.sent>addWD(c[ackKey],(stage===1?RULES.s1:RULES.s2)+(c[eKey]?c[eKey].days:0));
+  redraw();
+  out.push(el("details",{class:"step",open:!r.sent},
+    el("summary",{},el("span",{class:"h",text:stage===1?"Stage 1 response":"Final response"}),r.sent?el("span",{class:"pill "+(rLate?"t-late":"t-ok"),text:"Sent "+nice(r.sent).replace(/ \d{4}$/,"")}):null),
+    el("p",{class:"mute",text:"Nothing here goes to the resident until you have read it and sent it yourself."}),
+    stage===2?field("Who is reviewing it","h2-"+stage,c.handler2,{hint:"Must not be the person who handled stage 1",oninput:v=>{c.handler2=v;redraw()},onchange:async()=>{await save();rerender()}}):null,
+    sameHandler?el("p",{class:"flag",text:"Stage 2 has to be considered by someone who did not handle stage 1."}):null,
+    S.sample?el("div",{class:"row"},el("button",{class:"ghost",type:"button",text:"Draft these boxes for me",onclick:draft}),dStatus):null,
+    field("Decision","dec-"+stage,r.decision,{options:["","upheld","partly upheld","not upheld"],onchange:v=>{r.decision=v;redraw();save()}}),
+    field("Reasons","reasons-"+stage,r.reasons,{area:true,rows:5,oninput:v=>{r.reasons=v;redraw()},onchange:save}),
+    field("What you will do to put things right","remedy-"+stage,r.remedy,{area:true,hint:"If nothing, say so and why",oninput:v=>{r.remedy=v;redraw()},onchange:save}),
+    el("div",{class:"row"},REMEDIES.map((m,i)=>el("label",{for:"rem-"+stage+"-"+i,style:"flex-direction:row;align-items:center;font-weight:400"},el("input",{id:"rem-"+stage+"-"+i,type:"checkbox",style:"width:auto",checked:(r.remedies||[]).includes(m),onchange:e=>{r.remedies=(r.remedies||[]).filter(x=>x!==m);if(e.target.checked)r.remedies.push(m);redraw();save()}}),m))),
+    field("What is still to be done, and by when","out-"+stage,r.outstanding,{area:true,rows:2,oninput:v=>{r.outstanding=v;redraw()},onchange:save}),
+    el("h3",{text:"The Code says the letter must include"}),checks,pre,
+    rLate?el("p",{class:"flag",text:"This went out after the deadline. It will show in the yearly report."}):null,
+    el("div",{class:"row"},copyBtn(()=>pre.textContent),el("label",{for:"sent-date-"+stage},"Sent on",sentDate),approve)));
+  approve.addEventListener("click",async()=>{if(sameHandler)return;r.sent=sentDate.value||today();await save();rerender()});
+  return out;
+}
+
+function viewCase(id){
+  const c=S.cases[id];if(!c)return [el("div",{class:"card"},el("h2",{text:"That case is not here"}),el("p",{},el("a",{href:"#cases",text:"Back to all cases"})))];
+  const st=stateOf(c),rerender=()=>render(),cfg=S.cfg;
+  const head=el("div",{class:"card"},
+    el("div",{class:"row sp"},el("span",{class:"ref",text:c.ref+" · received "+nice(c.received)}),pill(st)),
+    el("h2",{},c.resident," ",c.example?el("span",{class:"tag",text:"Example"}):null),
+    el("p",{class:"mute",text:(c.category||"")+" · "+(c.address||"")+" · "+(c.channel||"")}),
+    rail(st),
+    el("p",{},el("b",{text:"They said: "}),c.summary),c.outcome?el("p",{},el("b",{text:"They want: "}),c.outcome):null,
+    field("To allow for","needs-edit",c.needs,{area:true,rows:2,hint:"Age, health, disability, language, agreed adjustments",oninput:v=>c.needs=v,onchange:()=>saveCase(c)}),
+    field("Acting for them","rep-edit",c.rep,{hint:"Leave blank if the resident is complaining themselves",oninput:v=>c.rep=v,onchange:()=>saveCase(c)}),
+    field("Further points raised before your stage 1 answer","more-edit",c.more,{area:true,rows:2,hint:"Related points join this complaint. Unrelated ones, or anything raised after the stage 1 answer, need a new complaint.",oninput:v=>c.more=v,onchange:()=>saveCase(c)}));
+  const body=el("div",{class:"card"});
+  if(c.refused){const p=el("pre",{class:"letter",text:refuseLetter(c,cfg)});body.append(el("h2",{text:"Not accepted as a complaint"}),el("p",{class:"mute",text:"The Code asks for a written explanation and the resident's right to go to the Ombudsman."}),p,el("div",{class:"row"},copyBtn(()=>p.textContent),el("button",{class:"ghost",type:"button",text:"Accept it after all",onclick:async()=>{delete c.refused;await saveCase(c);render()}})))}
+  else{
+    body.append(el("h2",{text:"Stage 1"}),...stageBlock(c,1,rerender));
+    if(c.r1&&c.r1.sent&&!c.esc){const escDate=el("input",{id:"esc-date",type:"date",value:today()});
+      body.append(el("div",{class:"step"},el("h3",{text:"Has the resident asked for stage 2?"}),el("p",{class:"mute",text:"They do not have to give a reason. Record the day they asked and the clock starts again."}),
+        el("div",{class:"row"},el("label",{for:"esc-date"},"Asked on",escDate),el("button",{type:"button",text:"Start stage 2",onclick:async()=>{c.esc=escDate.value||today();c.handler2=c.handler2||cfg.reviewer||"";await saveCase(c);render()}}))))}
+  }
+  const out=[head,body];
+  if(c.esc&&!c.refused)out.push(el("div",{class:"card"},el("h2",{text:"Stage 2"}),el("p",{class:"mute",text:"Requested "+nice(c.esc)+". This is the final stage."}),...stageBlock(c,2,rerender)));
+  if(c.r2&&c.r2.sent){c.omb=c.omb||{on:"",position:""};const p=el("pre",{class:"letter",text:ombPack(c,cfg)});
+    out.push(el("div",{class:"card"},el("h2",{text:"If the resident goes to the Ombudsman"}),
+      el("p",{class:"mute",text:"It is the resident who refers the case, not you. This puts your side in order. The file leads with your own position, but the Ombudsman can ask for everything on record, including the working views above."}),
+      field("Your position, in your own words","omb-pos",c.omb.position,{area:true,rows:5,oninput:v=>{c.omb.position=v;p.textContent=ombPack(c,cfg)},onchange:()=>saveCase(c)}),
+      field("Date the Ombudsman contacted you","omb-on",c.omb.on,{type:"date",onchange:v=>{c.omb.on=v;saveCase(c)}}),p,el("div",{class:"row"},copyBtn(()=>p.textContent))))}
+  c.actions=c.actions||[];
+  const aText=el("input",{id:"act-text",type:"text",value:""}),aDue=el("input",{id:"act-due",type:"date",value:""});
+  if((c.r1&&c.r1.sent)||c.actions.length)out.push(el("div",{class:"card"},el("h2",{text:"What you promised"}),
+    el("p",{class:"mute",text:"The Code says to answer as soon as you know the answer, then see each promised action through. List them here and tick them off."}),
+    c.actions.map((a,i)=>el("label",{for:"act-"+i,style:"flex-direction:row;align-items:center;font-weight:400"},el("input",{id:"act-"+i,type:"checkbox",style:"width:auto",checked:!!a.done,onchange:async e=>{a.done=e.target.checked?today():"";await saveCase(c);render()}}),
+      el("span",{class:!a.done&&a.due&&a.due<today()?"flag":"",text:a.text+(a.due?" (by "+nice(a.due)+")":"")+(a.done?" · done "+nice(a.done):"")}))),
+    el("div",{class:"grid2"},el("label",{for:"act-text"},"Action",aText),el("label",{for:"act-due"},"By",aDue)),
+    el("div",{class:"row"},el("button",{class:"ghost",type:"button",text:"Add action",onclick:async()=>{if(!aText.value.trim())return;c.actions.push({text:aText.value.trim(),due:aDue.value,done:""});await saveCase(c);render()}}))));
+  const refuse=el("input",{id:"refuse-why",type:"text",value:""});
+  out.push(el("div",{class:"card"},el("h2",{text:"What you learned"}),field("Anything to change so this does not happen again","learn",c.learning,{area:true,rows:2,hint:"Feeds the yearly report",oninput:v=>c.learning=v,onchange:()=>saveCase(c)}),
+    el("details",{class:"step"},el("summary",{},el("span",{class:"h",text:"Other actions"})),
+      c.refused||c.ack1?null:el("label",{for:"refuse-why"},"Decline to treat this as a complaint",el("small",{text:"For example, already in court, or already answered under this policy. Give the reason."}),refuse),
+      el("div",{class:"row"},c.refused||c.ack1?null:el("button",{class:"ghost",type:"button",text:"Decline with this reason",onclick:async()=>{if(!refuse.value.trim())return;c.refused=refuse.value;await saveCase(c);render()}}),
+        el("button",{class:"warn",type:"button",text:"Delete this case",onclick:e=>{const b=e.currentTarget;if(b.dataset.sure){removeCase(c.id)}else{b.dataset.sure="1";b.textContent="Press again to delete for good"}}})))));
+  return out;
+}
+
+function viewYearly(){
+  const cfg=S.cfg,endM=parseInt(cfg.yearEnd,10)||3,now=new Date();
+  let endY=now.getFullYear();if(now.getMonth()+1>endM)endY++;
+  const end=iso(new Date(endY,endM,0)),start=iso(new Date(endY-1,endM,1));
+  const all=Object.values(S.cases).filter(c=>c.received>=start&&c.received<=end);
+  const acc=all.filter(c=>!c.refused),ref=all.filter(c=>c.refused),s2=acc.filter(c=>c.esc);
+  let aT=0,aN=0,rT=0,rN=0,fT=0,fN=0;acc.forEach(c=>{const t=timing(c);if("ack1"in t){aN++;if(t.ack1)aT++}if("r1"in t){rN++;if(t.r1)rT++}if("r2"in t){fN++;if(t.r2)fT++}});
+  const pct=(a,b)=>b?Math.round(a/b*100)+"%":"n/a";
+  const by=k=>{const m={};acc.forEach(c=>{const v=k(c);if(v)m[v]=(m[v]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1])};
+  const cats=by(c=>c.category),outs=by(c=>c.r1&&c.r1.sent?c.r1.decision:"");
+  const learn=acc.map(c=>c.learning).filter(Boolean);
+  const report=["ANNUAL COMPLAINTS PERFORMANCE AND SERVICE IMPROVEMENT REPORT",(cfg.landlord||"[landlord]")+", "+nice(start)+" to "+nice(end),"",
+   "1. Self-assessment against the Complaint Handling Code","[Attach this year's completed self-assessment form.]","",
+   "2. Our complaint handling this year","Complaints received: "+all.length,"Accepted at stage 1: "+acc.length,"Went to stage 2: "+s2.length,
+   "Acknowledged within 5 working days: "+pct(aT,aN)+" ("+aT+" of "+aN+")","Stage 1 answered on time: "+pct(rT,rN)+" ("+rT+" of "+rN+")","Stage 2 answered on time: "+pct(fT,fN)+" ("+fT+" of "+fN+")",
+   "What complaints were about: "+(cats.map(x=>x[0]+" "+x[1]).join(", ")||"none"),"Stage 1 decisions: "+(outs.map(x=>x[0]+" "+x[1]).join(", ")||"none yet"),"",
+   "Complaints we did not accept: "+ref.length,...ref.map(c=>"- "+c.ref+": "+c.refused),"",
+   "3. Housing Ombudsman findings of non-compliance","[State any, or 'None'.]","","4. What we changed because of complaints",...(learn.length?learn.map(t=>"- "+t):["[None recorded yet.]"]),"",
+   "5. Housing Ombudsman reports about us","[Annual landlord report or other reports, or 'None'.]","","GOVERNING BODY'S RESPONSE","[The board or trustees write their response here. It must be published with this report.]",
+   "","Member responsible for complaints: "+(cfg.mrc||"[name]"),"Complaints officer: "+(cfg.officer||"[name]")].join("\n");
+  const pre=el("pre",{class:"letter",text:report});
+  return [el("div",{class:"sum"},el("div",{},el("b",{text:all.length}),el("span",{text:"received this year"})),el("div",{},el("b",{text:pct(aT,aN)}),el("span",{text:"acknowledged on time"})),el("div",{},el("b",{text:pct(rT,rN)}),el("span",{text:"stage 1 on time"})),el("div",{},el("b",{text:s2.length}),el("span",{text:"went to stage 2"}))),
+    el("div",{class:"card"},el("h2",{text:"Yearly report, built from your log"}),
+      el("p",{class:"mute",text:"Year "+nice(start)+" to "+nice(end)+". Landlords with fewer than 1,000 homes send the Ombudsman their yearly submission within 6 months of the year end, so this one is due by "+nice(iso(new Date(endY,endM+6,0)))+"."}),
+      pre,el("div",{class:"row"},copyBtn(()=>pre.textContent)),
+      el("p",{class:"mute"},"Still to do by hand: the self-assessment form and your published complaints policy. ",el("a",{href:"https://www.housing-ombudsman.org.uk/landlords-info/guidance-notes/self-assessment-guidance/",text:"Ombudsman's self-assessment guidance"}),"."))];
+}
+
+function viewSetup(){
+  const c=S.cfg,f=(label,key,hint,opts)=>field(label,"cfg-"+key,c[key],Object.assign({hint,oninput:v=>c[key]=v,onchange:saveCfg},opts||{}));
+  return [el("div",{class:"card"},el("h2",{text:"Your organisation"}),
+    el("div",{class:"grid2"},f("Landlord's name","landlord"),f("Complaints officer","officer","Handles stage 1")),
+    el("div",{class:"grid2"},f("How residents reach them","contact","Phone or email"),f("Usual stage 2 reviewer","reviewer","A different person from stage 1")),
+    el("div",{class:"grid2"},f("Member responsible for complaints","mrc","A board member or trustee"),f("Financial year ends in","yearEnd","Month number, 3 for March",{type:"number"}))),
+   el("div",{class:"card"},el("h2",{text:"Housing Ombudsman contact details"}),el("p",{class:"mute",text:"These go in extension and final response letters. Check them once a year."}),
+    el("div",{class:"grid2"},f("Phone","ombPhone"),f("Email","ombEmail")),f("Post","ombPost")),
+   el("div",{class:"card"},el("h2",{text:"The clocks this desk uses"}),
+    el("div",{class:"scroll"},el("table",{},el("tbody",{},
+      [["Acknowledge a complaint","5 working days from receipt","6.2"],["Stage 1 response","10 working days from the acknowledgement","6.3"],["Stage 1 extension","up to 10 more","6.4"],["Acknowledge a stage 2 request","5 working days from the request","6.11"],["Stage 2 final response","20 working days from the acknowledgement","6.14"],["Stage 2 extension","up to 20 more","6.15"]].map(r=>el("tr",{},el("td",{text:r[0]}),el("td",{text:r[1]}),el("td",{class:"ref",text:"Code "+r[2]})))))),
+    el("p",{class:"mute",text:"The Code binds landlords that are members of the Housing Ombudsman Scheme: registered providers, and others that joined voluntarily. If you are not sure whether your organisation is a member, check with the Ombudsman before relying on these clocks."}),
+    el("p",{class:"mute",text:"Working days leave out weekends and England's bank holidays to the end of 2028. Day 1 is the first working day after the starting date. This is a prototype and not legal advice: check the Code itself before relying on it."}))];
+}
+
+function render(){
+  const app=document.getElementById("app"),h=location.hash.slice(1)||"cases";
+  const tab=["cases","new","yearly","setup"].includes(h)?h:"cases";
+  document.querySelectorAll(".tabs a").forEach(a=>{if(a.dataset.tab===tab)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+  if(!S.loaded)return;
+  const y=window.scrollY;
+  const kids=h==="new"?viewNew():h==="yearly"?viewYearly():h==="setup"?viewSetup():h.slice(0,2)==="c-"?viewCase(h):viewCases();
+  app.replaceChildren(...kids);
+  if(render.last===h)window.scrollTo(0,y);else window.scrollTo(0,0);render.last=h;
+}
+window.addEventListener("hashchange",render);
+if(window.claude&&window.claude.hot){try{window.claude.hot.snapshot(()=>({hash:location.hash}));window.claude.hot.ready(d=>{if(d&&typeof d.hash==="string"&&/^#[A-Za-z0-9-]*$/.test(d.hash)&&d.hash!==location.hash)location.hash=d.hash})}catch(e){}}
+boot();
+</script>
+</body>
+</html>
