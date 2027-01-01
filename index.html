@@ -324,7 +324,7 @@ function stageBlock(c,stage,rerender){
   out.push(el("details",{class:"step",open:!c[ackKey]},
     el("summary",{},el("span",{class:"h",text:"Acknowledgement"}),c[ackKey]?el("span",{class:"pill "+(ackLate?"t-late":"t-ok"),text:"Sent "+nice(c[ackKey]).replace(/ \d{4}$/,"")}):el("span",{class:"pill t-soon",text:"By "+nice(addWD(start,RULES.ack)).replace(/ \d{4}$/,"")})),
     el("p",{class:"mute",text:"Due within "+RULES.ack+" working days. It sets out your understanding of the complaint and makes no judgement, so it is the one letter that could safely go out on its own."}),
-    field("Your understanding of the complaint","def-"+stage,c.definition,{area:true,oninput:v=>{c.definition=v;ackPre.textContent=ackLetter(c,cfg,stage)},onchange:save}),
+    field(stage===1?"Your understanding of the complaint":"The complaint, and what is still unresolved at stage 2","def-"+stage,c.definition,{area:true,oninput:v=>{c.definition=v;ackPre.textContent=ackLetter(c,cfg,stage)},onchange:save}),
     field("Anything in it you are not responsible for","notours-"+stage,c.notOurs,{area:true,rows:2,hint:"Leave blank if none",oninput:v=>{c.notOurs=v;ackPre.textContent=ackLetter(c,cfg,stage)},onchange:save}),
     ackPre,
     ackLate?el("p",{class:"flag",text:"This went out after the "+RULES.ack+" working day limit. It will show in the yearly report."}):null,
@@ -379,6 +379,7 @@ function stageBlock(c,stage,rerender){
     el("p",{class:"mute",text:"You can add up to "+maxExt+" working days if you have a good reason and tell the resident, with the Ombudsman's contact details."}),
     el("div",{class:"grid2"},field("Extra working days","extdays-"+stage,String(ext.days||""),{type:"number",oninput:v=>{ext.days=Math.max(0,Math.min(maxExt,parseInt(v,10)||0));drawExt()}}),field("Reason","extreason-"+stage,ext.reason,{oninput:v=>{ext.reason=v;drawExt()}})),
     extPre,
+    !c[eKey]&&today()>addWD(c[ackKey],stage===1?RULES.s1:RULES.s2)?el("p",{class:"flag",text:"The original deadline has already passed. Tell the resident now, and expect the late response to show in the yearly report."}):null,
     el("div",{class:"row"},copyBtn(()=>extPre.textContent),el("button",{type:"button",text:"Record the extension",onclick:async()=>{if(!ext.days||!ext.reason.trim())return;c[eKey]={days:ext.days,reason:ext.reason,told:today()};await save();rerender()}}))));
 
   /* response */
@@ -398,7 +399,8 @@ function stageBlock(c,stage,rerender){
       if(j&&typeof j==="object"){["decision","reasons","remedy","outstanding"].forEach(k=>{if(typeof j[k]==="string")r[k]=j[k]});await save();rerender()}else dStatus.textContent="That did not work. Try again."}
     catch(e){dStatus.textContent=e&&e.code==="rate_limited"?"Too many requests just now. Try again in a minute.":"That did not work. Try again."}
   }
-  const sameHandler=stage===2&&c.handler2&&c.handler1&&c.handler2.trim().toLowerCase()===c.handler1.trim().toLowerCase();
+  const nm=x=>String(x||"").split(",")[0].trim().toLowerCase().replace(/\s+/g," ");
+  const sameHandler=stage===2&&!!nm(c.handler2)&&nm(c.handler2)===nm(c.handler1);
   const rLate=r.sent&&r.sent>addWD(c[ackKey],(stage===1?RULES.s1:RULES.s2)+(c[eKey]?c[eKey].days:0));
   redraw();
   out.push(el("details",{class:"step",open:!r.sent},
@@ -457,14 +459,14 @@ function viewCase(id){
   const refuse=el("input",{id:"refuse-why",type:"text",value:""});
   out.push(el("div",{class:"card"},el("h2",{text:"What you learned"}),field("Anything to change so this does not happen again","learn",c.learning,{area:true,rows:2,hint:"Feeds the yearly report",oninput:v=>c.learning=v,onchange:()=>saveCase(c)}),
     el("details",{class:"step"},el("summary",{},el("span",{class:"h",text:"Other actions"})),
-      c.refused||c.ack1?null:el("label",{for:"refuse-why"},"Decline to treat this as a complaint",el("small",{text:"For example, already in court, or already answered under this policy. Give the reason."}),refuse),
+      c.refused||c.ack1?null:el("label",{for:"refuse-why"},"Decline to treat this as a complaint",el("small",{text:"For example, a claim has already been issued at court, or it was already answered under this policy. Decide each case on its own facts and give the reason."}),refuse),
       el("div",{class:"row"},c.refused||c.ack1?null:el("button",{class:"ghost",type:"button",text:"Decline with this reason",onclick:async()=>{if(!refuse.value.trim())return;c.refused=refuse.value;await saveCase(c);render()}}),
         el("button",{class:"warn",type:"button",text:"Delete this case",onclick:e=>{const b=e.currentTarget;if(b.dataset.sure){removeCase(c.id)}else{b.dataset.sure="1";b.textContent="Press again to delete for good"}}})))));
   return out;
 }
 
 function viewYearly(){
-  const cfg=S.cfg,endM=parseInt(cfg.yearEnd,10)||3,now=new Date();
+  const cfg=S.cfg,endM=Math.min(12,Math.max(1,parseInt(cfg.yearEnd,10)||3)),now=new Date();
   let endY=now.getFullYear();if(now.getMonth()+1>endM)endY++;
   const end=iso(new Date(endY,endM,0)),start=iso(new Date(endY-1,endM,1));
   const all=Object.values(S.cases).filter(c=>c.received>=start&&c.received<=end);
