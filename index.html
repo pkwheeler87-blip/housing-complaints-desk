@@ -166,14 +166,20 @@ function ackLetter(c,cfg,stage){
   (stage===2&&c.handler2?"\n\nYour complaint will be reviewed by "+c.handler2+", who was not involved at stage 1.":"")+
   signoff(cfg,stage===2?c.handler2:c.handler1);
 }
+function pointsOf(r){return ((r&&r.points)||[]).filter(p=>p&&(p.issue||p.reasons||p.finding||p.remedy))}
+function overall(r){const pts=pointsOf(r);if(!pts.length)return (r&&r.decision)||"";const f=pts.map(p=>p.finding);if(f.some(x=>!x))return "";
+  return f.every(x=>x==="upheld")?"upheld":f.every(x=>x==="not upheld")?"not upheld":"partly upheld"}
+function remedyText(r){const pts=pointsOf(r);return pts.filter(p=>(p.remedy||"").trim()).map(p=>(pts.length>1?"- ":"")+p.remedy.trim()).concat((r.remedy||"").trim()?[r.remedy.trim()]:[]).join("\n")}
+function findingsText(r){const pts=pointsOf(r);if(!pts.length)return r.reasons||"[missing]";
+  return pts.map((p,i)=>(pts.length>1?(i+1)+". ":"")+(p.issue||"[say what this point is]")+"\nDecision on this point: "+(p.finding||"[missing]")+".\n"+(p.reasons||"[reasons missing]")).join("\n\n")}
 function responseLetter(c,cfg,stage){
   const r=(stage===1?c.r1:c.r2)||{};
   return "Reference: "+c.ref+"\nDate: "+nice(r.sent||today())+"\n\nDear "+c.resident+",\n\n"+
   "Complaint stage\nThis is our "+(stage===1?"stage 1 response":"stage 2 response. It is our final response")+".\n\n"+
   "What your complaint is about\n"+(c.definition||"[missing]")+"\n\n"+
-  "Our decision\n"+(r.decision?"Your complaint is "+r.decision+".":"[missing]")+"\n\n"+
-  "Why we reached this decision\n"+(r.reasons||"[missing]")+"\n\n"+
-  "What we will do to put things right\n"+(r.remedy||"[missing]")+"\n\n"+
+  "Our decision\n"+(overall(r)?"Your complaint is "+overall(r)+".":"[missing]")+"\n\n"+
+  "What we found, and why\n"+findingsText(r)+"\n\n"+
+  "What we will do to put things right\n"+(remedyText(r)||"[missing]")+"\n\n"+
   "What is still to be done, and by when\n"+(r.outstanding||"[missing]")+"\n\n"+
   (stage===1?"If you are not satisfied\nYou can ask us to look at your complaint again at stage 2. You do not need to give a reason. Contact "+(cfg.officer||"the complaints officer")+(cfg.contact?" at "+cfg.contact:"")+"."
             :"If you are still not satisfied\nYou can now ask the Housing Ombudsman to look at your complaint. The service is free and independent.\n\n"+ombText(cfg))+
@@ -315,6 +321,11 @@ function stageBlock(c,stage,rerender){
   const cfg=S.cfg,ackKey=stage===1?"ack1":"ack2",rKey=stage===1?"r1":"r2",eKey=stage===1?"ext1":"ext2",hKey=stage===1?"handler1":"handler2";
   c[rKey]=c[rKey]||{decision:"",reasons:"",remedy:"",outstanding:"",remedies:[]};
   const r=c[rKey],start=stage===1?c.received:c.esc,out=[];
+  if(!Array.isArray(r.points)||!r.points.length){
+    if(r.reasons||r.decision)r.points=[{issue:c.definition||"",finding:r.decision||"",reasons:r.reasons||"",remedy:""}];
+    else if(stage===2&&c.r1&&pointsOf(c.r1).length)r.points=pointsOf(c.r1).map(p=>({issue:p.issue||"",finding:"",reasons:"",remedy:""}));
+    else r.points=[{issue:c.definition||"",finding:"",reasons:"",remedy:""}];
+  }
   const save=()=>saveCase(c);
   /* acknowledgement */
   const ackPre=el("pre",{class:"letter",text:ackLetter(c,cfg,stage)});
@@ -352,7 +363,7 @@ function stageBlock(c,stage,rerender){
     const prev=mine.length?mine[mine.length-1].view:null;
     const prompt="You are helping the complaints officer of a small social landlord in England reach a fair view of a complaint before replying to the resident.\n\nRules:\n"+CODE_BRIEF+
     "\n\nHow to write:\n- Be fair to both sides. Do not lean towards the landlord because the landlord is reading this.\n- Use only the facts below. If something you need is missing, list it under gaps and do not guess.\n- Write neutrally: say what would be expected and what the record shows. Avoid words such as fault, failure, guilty or blame.\n- The resident or the Ombudsman may read this note later. Write nothing that would be awkward if they did.\n- Where the two sides' accounts differ, or nothing was written down, say so, and say which account is more likely on the balance of probabilities and why. A missing record is itself something the record shows.\n- Take the resident's age, health and other circumstances into account when judging how quickly the landlord should have acted and the impact on them.\n- Give credit for what the landlord did well or promptly.\n- If work is still outstanding, say so, and include it in put_right with a suggested timescale.\n- If a payment would be proportionate, give an indicative range in pounds in put_right and the reasons for it. It is a guide for the landlord, not a tariff.\n- Plain English, short sentences. This is not legal advice.\n\nCASE\nStage: "+stage+"\nResident's circumstances: "+(c.needs||"none recorded")+"\nFurther points raised: "+(c.more||"none")+"\nReceived: "+c.received+"\nAbout: "+c.category+"\nResident's words: "+c.summary+"\nComplaint as defined: "+c.definition+"\nOutcome sought: "+c.outcome+"\nLandlord's account of what happened: "+c.account+
-    (stage===2&&c.r1?"\nStage 1 decision: "+c.r1.decision+". Reasons given: "+c.r1.reasons+". Remedy offered: "+c.r1.remedy:"")+
+    (stage===2&&c.r1?"\nStage 1 decision: "+overall(c.r1)+". Findings: "+findingsText(c.r1)+". Remedy offered: "+remedyText(c.r1):"")+
     (second?"\n\nYour earlier view: "+JSON.stringify(prev)+"\nThe landlord disagrees and says: "+disagree.value+"\nLook again honestly. Change your view only where their reasons or new facts justify it, and say what changed. The landlord's size, budget or workload does not change what was expected. Disputed facts and evidence can. If their reasons do not change the view, say so plainly.":"")+
     "\n\nReply with JSON only, in this shape: {\"likely_outcome\":\"upheld\" or \"partly upheld\" or \"not upheld\" or \"cannot say yet\",\"summary\":\"two sentences\",\"expected\":[up to 4 short points],\"record_shows\":[up to 5 short points],\"gaps\":[facts still needed, may be empty],\"put_right\":[up to 4 practical steps, may be empty]}";
     try{const v=await S.sample.json(prompt,{cache:false});
@@ -385,22 +396,26 @@ function stageBlock(c,stage,rerender){
   /* response */
   const pre=el("pre",{class:"letter",text:responseLetter(c,cfg,stage)});
   const checks=el("ul",{class:"check"});
-  const need=()=>[["The stage",true],["What the complaint is about",!!(c.definition||"").trim()],["The decision",!!r.decision],["Reasons for the decision",!!(r.reasons||"").trim()],["Any remedy offered",!!(r.remedy||"").trim()],["Anything still to be done",!!(r.outstanding||"").trim()],[stage===1?"How to ask for stage 2":"How to go to the Ombudsman",true]];
+  const need=()=>[["The stage",true],["What the complaint is about",!!(c.definition||"").trim()],["A decision on every point",!!overall(r)],["Reasons for each decision",pointsOf(r).length>0&&pointsOf(r).every(p=>(p.reasons||"").trim())],["Any remedy offered",!!remedyText(r)],["Anything still to be done",!!(r.outstanding||"").trim()],[stage===1?"How to ask for stage 2":"How to go to the Ombudsman",true]];
   const approve=el("button",{type:"button",text:"I have read it. Mark as sent"});
   const sentDate=el("input",{id:"sent-date-"+stage,type:"date",value:r.sent||today()});
-  const soft=el("p",{class:"flag"});
-  const redraw=()=>{pre.textContent=responseLetter(c,cfg,stage);const all=[r.reasons,r.remedy,r.outstanding].join(" "),w=[];
+  const soft=el("p",{class:"flag"}),overallEl=el("span",{class:"mute"});
+  const redraw=()=>{pre.textContent=responseLetter(c,cfg,stage);r.decision=overall(r);overallEl.textContent=r.decision?"Overall: "+r.decision+".":"Give a finding on every point to get the overall decision.";
+    const rt=remedyText(r),all=[findingsText(r),rt,r.outstanding].join(" "),w=[];
     if(/\b(next (week|month|mon|tues|wednes|thurs|fri)|tomorrow|soon|shortly|in due course|within \w+ (days?|weeks?))/i.test(all))w.push("Give actual dates. Phrases like 'next Tuesday' or 'within three weeks' are unclear when the letter is read later.");
-    if((/£|\bpounds?\b/i.test(r.remedy||"")||(r.remedies||[]).includes("A payment"))&&!/because|reflect|for the|in recognition/i.test(r.remedy||""))w.push("Say what the payment is for and how you reached the amount.");
+    if((/£|\bpounds?\b/i.test(rt)||(r.remedies||[]).includes("A payment"))&&!/because|reflect|for the|in recognition/i.test(rt))w.push("Say what the payment is for and how you reached the amount.");
     soft.textContent=w.join(" ");const n=need();checks.replaceChildren(...n.map(x=>el("li",{class:x[1]?"y":"",text:x[0]})));approve.disabled=!n.every(x=>x[1])};
   const dStatus=el("p",{class:"mute"});
   async function draft(){
     if(!S.sample)return;dStatus.textContent="Drafting…";
     const v=mine.length?mine[mine.length-1].view:null;
     const prompt="Draft the four parts of a "+(stage===1?"stage 1":"stage 2 final")+" complaint response from a small social landlord in England to a resident.\n\nRules:\n"+CODE_BRIEF+"\n\nWrite to the resident as 'you', from the landlord as 'we'. Plain English, short sentences, respectful, no jargon. Use only the facts given. Where a date or amount is not known, write [date] or [amount] for the landlord to fill in. Do not promise anything the landlord's account does not support.\n\nComplaint: "+c.definition+"\nOutcome sought: "+c.outcome+"\nLandlord's account: "+(c.account||"")+"\nWorking view of the case: "+JSON.stringify(v)+
-    "\n\nReply with JSON only: {\"decision\":\"upheld\" or \"partly upheld\" or \"not upheld\",\"reasons\":\"one or two short paragraphs\",\"remedy\":\"what the landlord will do to put things right, or say that no remedy is offered and why\",\"outstanding\":\"what is still to be done and by when, or 'Nothing further is outstanding.'\"}";
+    "\n\nSplit the complaint into its separate points (usually one to four). Give each its own finding and reasons. The points the landlord has listed so far: "+JSON.stringify(r.points.map(p=>p.issue))+
+    "\n\nReply with JSON only: {\"points\":[{\"issue\":\"the point, in one sentence\",\"finding\":\"upheld\" or \"partly upheld\" or \"not upheld\",\"reasons\":\"what was found, the evidence and what should have happened, in a short paragraph\",\"remedy\":\"what will be done for this point, or empty\"}],\"remedy\":\"anything else offered overall, such as a payment with the reason for the amount, or empty\",\"outstanding\":\"what is still to be done and by when, or 'Nothing further is outstanding.'\"}";
     try{const j=await S.sample.json(prompt,{cache:false});
-      if(j&&typeof j==="object"){["decision","reasons","remedy","outstanding"].forEach(k=>{if(typeof j[k]==="string")r[k]=j[k]});await save();rerender()}else dStatus.textContent="That did not work. Try again."}
+      if(j&&typeof j==="object"){["remedy","outstanding"].forEach(k=>{if(typeof j[k]==="string")r[k]=j[k]});
+        if(Array.isArray(j.points)&&j.points.length)r.points=j.points.slice(0,8).map(q=>({issue:String(q&&q.issue||""),finding:["upheld","partly upheld","not upheld"].includes(q&&q.finding)?q.finding:"",reasons:String(q&&q.reasons||""),remedy:String(q&&q.remedy||"")}));
+        await save();rerender()}else dStatus.textContent="That did not work. Try again."}
     catch(e){dStatus.textContent=e&&e.code==="rate_limited"?"Too many requests just now. Try again in a minute.":"That did not work. Try again."}
   }
   const nm=x=>String(x||"").split(",")[0].trim().toLowerCase().replace(/\s+/g," ");
@@ -413,9 +428,15 @@ function stageBlock(c,stage,rerender){
     stage===2?field("Who is reviewing it","h2-"+stage,c.handler2,{hint:"Must not be the person who handled stage 1",oninput:v=>{c.handler2=v;redraw()},onchange:async()=>{await save();rerender()}}):null,
     sameHandler?el("p",{class:"flag",text:"Stage 2 has to be considered by someone who did not handle stage 1."}):null,
     S.sample?el("div",{class:"row"},el("button",{class:"ghost",type:"button",text:"Draft these boxes for me",onclick:draft}),dStatus):null,
-    field("Decision","dec-"+stage,r.decision,{options:["","upheld","partly upheld","not upheld"],onchange:v=>{r.decision=v;redraw();save()}}),
-    field("Reasons","reasons-"+stage,r.reasons,{area:true,rows:5,hint:"Take each point of the complaint in turn: what you found, the evidence, and whether you agree. If partly upheld, say which parts.",oninput:v=>{r.reasons=v;redraw()},onchange:save}),
-    field("What you will do to put things right","remedy-"+stage,r.remedy,{area:true,hint:"Think about the impact on the resident: inconvenience, distress, loss of use, costs. If you offer a payment, say how you reached the amount. If nothing, say so and why.",oninput:v=>{r.remedy=v;redraw()},onchange:save}),
+    el("p",{class:"mute",text:"Take the complaint one point at a time. Each point gets its own finding and reasons, so the resident can see exactly what you agreed with and what you did not."}),
+    r.points.map((pt,i)=>el("div",{class:"view"},
+      el("div",{class:"row sp"},el("h4",{text:"Point "+(i+1)}),r.points.length>1?el("button",{class:"ghost",type:"button",text:"Remove point",onclick:async()=>{r.points.splice(i,1);await save();rerender()}}):null),
+      field("What the resident raised","pt-"+stage+"-"+i+"-issue",pt.issue,{area:true,rows:2,oninput:v=>{pt.issue=v;redraw()},onchange:save}),
+      field("Your finding on this point","pt-"+stage+"-"+i+"-find",pt.finding,{options:["","upheld","partly upheld","not upheld"],onchange:v=>{pt.finding=v;redraw();save()}}),
+      field("Why","pt-"+stage+"-"+i+"-why",pt.reasons,{area:true,rows:4,hint:"What you found, the evidence, and what should have happened",oninput:v=>{pt.reasons=v;redraw()},onchange:save}),
+      field("To put this point right","pt-"+stage+"-"+i+"-rem",pt.remedy,{area:true,rows:2,hint:"Leave blank if nothing is needed for this point",oninput:v=>{pt.remedy=v;redraw()},onchange:save}))),
+    el("div",{class:"row"},el("button",{class:"ghost",type:"button",text:"Add another point",onclick:async()=>{r.points.push({issue:"",finding:"",reasons:"",remedy:""});await save();rerender()}}),overallEl),
+    field("Anything else you will do to put things right","remedy-"+stage,r.remedy,{area:true,hint:"Think about the overall impact on the resident: inconvenience, distress, loss of use, costs. If you offer a payment, say how you reached the amount. If you are offering nothing at all, say so and why.",oninput:v=>{r.remedy=v;redraw()},onchange:save}),
     el("p",{class:"mute",text:"Kinds of remedy, for your records and the yearly report. These do not appear in the letter."}),
     el("div",{class:"row"},REMEDIES.map((m,i)=>el("label",{for:"rem-"+stage+"-"+i,style:"flex-direction:row;align-items:center;font-weight:400"},el("input",{id:"rem-"+stage+"-"+i,type:"checkbox",style:"width:auto",checked:(r.remedies||[]).includes(m),onchange:e=>{r.remedies=(r.remedies||[]).filter(x=>x!==m);if(e.target.checked)r.remedies.push(m);redraw();save()}}),m))),
     field("What is still to be done, and by when","out-"+stage,r.outstanding,{area:true,rows:2,oninput:v=>{r.outstanding=v;redraw()},onchange:save}),
