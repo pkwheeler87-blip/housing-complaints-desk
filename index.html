@@ -42,6 +42,7 @@ a{color:var(--accent)}
     <nav class="tabs" aria-label="Sections">
       <a href="#cases" data-tab="cases">Cases</a>
       <a href="#new" data-tab="new">Log a complaint</a>
+      <a href="#resident" data-tab="resident">Resident's form</a>
       <a href="#yearly" data-tab="yearly">Yearly report</a>
       <a href="#setup" data-tab="setup">Set-up</a>
     </nav>
@@ -304,7 +305,7 @@ function viewNew(){
     el("h2",{text:"Log a complaint"}),
     el("p",{class:"mute",text:"A complaint is any expression of dissatisfaction, however it is made. The resident does not have to use the word complaint. A first report of a problem, such as a broken boiler, is a service request. It becomes a complaint when they are unhappy with how you dealt with it, or if they ask to complain."}),
     el("div",{class:"grid2"},field("Resident's name","n-resident",d.resident,{oninput:v=>d.resident=v}),field("Home address","n-address",d.address,{oninput:v=>d.address=v})),
-    el("div",{class:"grid2"},field("Date you received it","n-received",d.received,{type:"date",oninput:v=>{d.received=v||today();chk()}}),field("How it arrived","n-channel",d.channel,{options:["Email","Phone","Letter","In person","Through someone else","Social media"],onchange:v=>d.channel=v})),
+    el("div",{class:"grid2"},field("Date you received it","n-received",d.received,{type:"date",oninput:v=>{d.received=v||today();chk()}}),field("How it arrived","n-channel",d.channel,{options:["Email","Phone","Letter","In person","Through someone else","Social media","Online form"],onchange:v=>d.channel=v})),
     el("div",{class:"grid2"},field("About","n-category",d.category,{options:CATS,onchange:v=>d.category=v}),field("When the problem happened","n-issue","",{type:"date",hint:"Leave blank if it is ongoing",oninput:v=>{d.issueDate=v;chk()}})),
     field("What the resident said","n-summary",d.summary,{area:true,rows:4,hint:"Their own words where you can",oninput:v=>d.summary=v}),
     field("What they want to happen","n-outcome",d.outcome,{area:true,rows:2,oninput:v=>d.outcome=v}),
@@ -315,6 +316,38 @@ function viewNew(){
     el("div",{class:"row"},el("button",{type:"submit",text:"Log it and start the clock"})));
   function chk(){warn.textContent=old()?"This is more than 12 months old. You may decline it, but the Code asks you to consider using discretion. You can still log it and decide.":""}
   return [form];
+}
+
+function viewResident(){
+  const cfg=S.cfg,d={resident:"",address:"",contact:"",summary:"",issueDate:"",outcome:"",needs:"",rep:"",category:CATS[0]};
+  const warn=el("p",{class:"flag"}),wrap=el("div",{class:"card"});
+  const form=el("form",{style:"display:flex;flex-direction:column;gap:10px",onsubmit:async e=>{e.preventDefault();
+      if(!d.resident.trim()||!d.summary.trim()){warn.textContent="Please tell us your name and what has gone wrong.";return}
+      const id="c-"+Date.now().toString(36);
+      const c={id,ref:nextRef(),created:today(),received:today(),channel:"Online form",category:d.category,resident:d.resident,address:d.address,summary:d.summary,definition:d.summary,outcome:d.outcome,
+        needs:[d.needs,d.contact?"Prefers to be contacted by: "+d.contact:""].filter(Boolean).join(" "),rep:d.rep,issueDate:d.issueDate,handler1:cfg.officer||""};
+      await saveCase(c);
+      wrap.replaceChildren(el("h2",{text:"Thank you. We have your complaint."}),
+        el("p",{},"Your reference is ",el("b",{text:c.ref}),". Please keep it."),
+        el("p",{text:"We will write to you by "+nice(addWD(c.received,RULES.ack))+" to confirm what we understand your complaint to be. You will have our full answer within "+RULES.s1+" working days of that letter."}),
+        el("p",{text:"If anyone is at risk, or something is dangerous, do not wait for a reply. Contact "+(cfg.officer||"us")+(cfg.contact?" on "+cfg.contact:"")+" straight away."}),
+        el("p",{class:"mute",text:"Demo note: the complaint is now in the landlord's list, with the clock running from today."}),
+        el("div",{class:"row"},el("button",{type:"button",text:"See it in the landlord's list",onclick:()=>{location.hash="#"+id}})));
+      window.scrollTo(0,0)}},
+    el("h2",{text:"Make a complaint to "+(cfg.landlord||"your landlord")}),
+    el("p",{class:"mute",text:"Tell us what has gone wrong and we will look into it. You do not need to use any special words, and it does not matter if you have told us before."}),
+    el("div",{class:"grid2"},field("Your name","t-name","",{oninput:v=>d.resident=v}),field("Your address","t-address","",{oninput:v=>d.address=v})),
+    field("Best way to reach you","t-contact","",{hint:"A phone number, an email address, or say if you prefer a letter",oninput:v=>d.contact=v}),
+    field("What has gone wrong?","t-summary","",{area:true,rows:5,hint:"In your own words. Include dates if you remember them.",oninput:v=>d.summary=v}),
+    el("div",{class:"grid2"},field("What is it about?","t-category",d.category,{options:CATS,onchange:v=>d.category=v}),field("When did it start?","t-issue","",{type:"date",hint:"Leave blank if you are not sure",oninput:v=>d.issueDate=v})),
+    field("What would you like us to do?","t-outcome","",{area:true,rows:2,oninput:v=>d.outcome=v}),
+    field("Is there anything we should know to help you?","t-needs","",{area:true,rows:2,hint:"For example a health condition, a disability, or that you would like large print or a phone call instead of a letter",oninput:v=>d.needs=v}),
+    field("Is someone helping you with this?","t-rep","",{hint:"Their name and how they know you. Leave blank if not.",oninput:v=>d.rep=v}),
+    warn,el("div",{class:"row"},el("button",{type:"submit",text:"Send my complaint"})),
+    el("p",{class:"mute",text:"You can also complain by phone, by letter or in person. For free, independent advice you can contact the Housing Ombudsman on "+cfg.ombPhone+"."}));
+  wrap.append(form);
+  return [el("div",{class:"card"},el("div",{class:"row"},el("span",{class:"tag",text:"Preview"})),el("h2",{text:"What a resident would see"}),
+    el("p",{class:"mute",text:"In the finished product each landlord would have their own link to send to residents. In this prototype the form sits on the same screen and puts the complaint straight into the list. Residents can still complain any other way, and you log those under Log a complaint."})),wrap];
 }
 
 function stageBlock(c,stage,rerender){
@@ -537,11 +570,11 @@ function viewSetup(){
 
 function render(){
   const app=document.getElementById("app"),h=location.hash.slice(1)||"cases";
-  const tab=["cases","new","yearly","setup"].includes(h)?h:"cases";
+  const tab=["cases","new","resident","yearly","setup"].includes(h)?h:"cases";
   document.querySelectorAll(".tabs a").forEach(a=>{if(a.dataset.tab===tab)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
   if(!S.loaded)return;
   const y=window.scrollY;
-  const kids=h==="new"?viewNew():h==="yearly"?viewYearly():h==="setup"?viewSetup():h.slice(0,2)==="c-"?viewCase(h):viewCases();
+  const kids=h==="new"?viewNew():h==="resident"?viewResident():h==="yearly"?viewYearly():h==="setup"?viewSetup():h.slice(0,2)==="c-"?viewCase(h):viewCases();
   app.replaceChildren(...kids);
   if(render.last===h)window.scrollTo(0,y);else window.scrollTo(0,0);render.last=h;
 }
