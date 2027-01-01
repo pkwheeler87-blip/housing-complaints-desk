@@ -155,11 +155,11 @@ function ombText(cfg){return "Housing Ombudsman Service\nPhone: "+cfg.ombPhone+"
 function ackLetter(c,cfg,stage){
   const from=stage===1?(c.ack1||today()):(c.ack2||today());
   const due=addWD(from,stage===1?RULES.s1:RULES.s2);
-  return "Reference: "+c.ref+"\n\nDear "+c.resident+",\n\n"+
+  return "Reference: "+c.ref+"\nDate: "+nice(from)+"\n\nDear "+c.resident+",\n\n"+
   (stage===1?"Thank you for your complaint, which we received on "+nice(c.received)+". We are treating it as a complaint at stage 1 of our complaints process."
             :"You asked us on "+nice(c.esc)+" to look at your complaint again. We are now considering it at stage 2, which is our final stage. You do not need to tell us why you want this.")+
   "\n\nThis is our understanding of your complaint:\n"+(c.definition||"[say what the complaint is about]")+
-  "\n\nThe outcome you have asked for:\n"+(c.outcome||"[say what the resident wants]")+
+  "\n\nThe outcome you have asked for:\n"+((stage===2&&c.outcome2)||c.outcome||"[say what the resident wants]")+
   "\n\nIf we have misunderstood anything, please tell us."+
   (c.notOurs?"\n\nParts we are not responsible for:\n"+c.notOurs:"")+
   "\n\nYou will have our "+(stage===1?"full response":"final response")+" by "+nice(due)+"."+
@@ -168,13 +168,12 @@ function ackLetter(c,cfg,stage){
 }
 function responseLetter(c,cfg,stage){
   const r=(stage===1?c.r1:c.r2)||{};
-  const rem=(r.remedies||[]).length?"\n- "+r.remedies.join("\n- "):"";
-  return "Reference: "+c.ref+"\n\nDear "+c.resident+",\n\n"+
+  return "Reference: "+c.ref+"\nDate: "+nice(r.sent||today())+"\n\nDear "+c.resident+",\n\n"+
   "Complaint stage\nThis is our "+(stage===1?"stage 1 response":"stage 2 response. It is our final response")+".\n\n"+
   "What your complaint is about\n"+(c.definition||"[missing]")+"\n\n"+
   "Our decision\n"+(r.decision?"Your complaint is "+r.decision+".":"[missing]")+"\n\n"+
   "Why we reached this decision\n"+(r.reasons||"[missing]")+"\n\n"+
-  "What we will do to put things right\n"+(r.remedy||"[missing]")+rem+"\n\n"+
+  "What we will do to put things right\n"+(r.remedy||"[missing]")+"\n\n"+
   "What is still to be done, and by when\n"+(r.outstanding||"[missing]")+"\n\n"+
   (stage===1?"If you are not satisfied\nYou can ask us to look at your complaint again at stage 2. You do not need to give a reason. Contact "+(cfg.officer||"the complaints officer")+(cfg.contact?" at "+cfg.contact:"")+"."
             :"If you are still not satisfied\nYou can now ask the Housing Ombudsman to look at your complaint. The service is free and independent.\n\n"+ombText(cfg))+
@@ -184,11 +183,11 @@ function extLetter(c,cfg,stage){
   const e=(stage===1?c.ext1:c.ext2)||{};const from=stage===1?c.ack1:c.ack2;
   const due=from?addWD(from,(stage===1?RULES.s1:RULES.s2)+(e.days||0)):"";
   return "Reference: "+c.ref+"\n\nDear "+c.resident+",\n\nWe need more time to answer your complaint properly.\n\nThe reason:\n"+(e.reason||"[give the reason]")+
-  "\n\nYou will now have our response by "+nice(due)+". We will keep you updated before then.\n\nYou can contact the Housing Ombudsman at any time:\n\n"+ombText(cfg)+signoff(cfg,stage===2?c.handler2:c.handler1);
+  "\n\nYou will now have our response by "+nice(due)+"."+(e.update?" We will contact you with an update on "+nice(e.update)+", or sooner if we have news.":" We will keep you updated before then.")+" Any repair or safety work already under way will carry on in the meantime.\n\nYou can contact the Housing Ombudsman at any time:\n\n"+ombText(cfg)+signoff(cfg,stage===2?c.handler2:c.handler1);
 }
 function refuseLetter(c,cfg){
   return "Reference: "+c.ref+"\n\nDear "+c.resident+",\n\nThank you for contacting us on "+nice(c.received)+". We have decided not to consider this under our complaints process.\n\nThe reason:\n"+(c.refused||"[give the reason]")+
-  "\n\nIf you disagree with this decision, you can take it to the Housing Ombudsman:\n\n"+ombText(cfg)+signoff(cfg);
+  "\n\nIf part of your concern is not covered by this reason, tell us and we will look at that part.\n\nIf you disagree with this decision, you can take it to the Housing Ombudsman:\n\n"+ombText(cfg)+signoff(cfg);
 }
 function ombPack(c,cfg){
   const L=["CASE FILE FOR THE HOUSING OMBUDSMAN","Landlord: "+(cfg.landlord||""),"Reference: "+c.ref,"Resident: "+c.resident+", "+(c.address||""),"","CHRONOLOGY"];
@@ -325,6 +324,7 @@ function stageBlock(c,stage,rerender){
     el("summary",{},el("span",{class:"h",text:"Acknowledgement"}),c[ackKey]?el("span",{class:"pill "+(ackLate?"t-late":"t-ok"),text:"Sent "+nice(c[ackKey]).replace(/ \d{4}$/,"")}):el("span",{class:"pill t-soon",text:"By "+nice(addWD(start,RULES.ack)).replace(/ \d{4}$/,"")})),
     el("p",{class:"mute",text:"Due within "+RULES.ack+" working days. It sets out your understanding of the complaint and makes no judgement, so it is the one letter that could safely go out on its own."}),
     field(stage===1?"Your understanding of the complaint":"The complaint, and what is still unresolved at stage 2","def-"+stage,c.definition,{area:true,oninput:v=>{c.definition=v;ackPre.textContent=ackLetter(c,cfg,stage)},onchange:save}),
+    stage===2?field("What they want now","out2-"+stage,c.outcome2,{area:true,rows:2,hint:"It may have changed since stage 1. Leave blank to use the original.",oninput:v=>{c.outcome2=v;ackPre.textContent=ackLetter(c,cfg,stage)},onchange:save}):null,
     field("Anything in it you are not responsible for","notours-"+stage,c.notOurs,{area:true,rows:2,hint:"Leave blank if none",oninput:v=>{c.notOurs=v;ackPre.textContent=ackLetter(c,cfg,stage)},onchange:save}),
     ackPre,
     ackLate?el("p",{class:"flag",text:"This went out after the "+RULES.ack+" working day limit. It will show in the yearly report."}):null,
@@ -377,10 +377,10 @@ function stageBlock(c,stage,rerender){
   out.push(el("details",{class:"step"},
     el("summary",{},el("span",{class:"h",text:"Need more time?"}),c[eKey]&&c[eKey].days?el("span",{class:"pill t-soon",text:"+"+c[eKey].days+" days"}):null),
     el("p",{class:"mute",text:"You can add up to "+maxExt+" working days if you have a good reason and tell the resident, with the Ombudsman's contact details."}),
-    el("div",{class:"grid2"},field("Extra working days","extdays-"+stage,String(ext.days||""),{type:"number",oninput:v=>{ext.days=Math.max(0,Math.min(maxExt,parseInt(v,10)||0));drawExt()}}),field("Reason","extreason-"+stage,ext.reason,{oninput:v=>{ext.reason=v;drawExt()}})),
+    el("div",{class:"grid2"},field("Extra working days","extdays-"+stage,String(ext.days||""),{type:"number",oninput:v=>{ext.days=Math.max(0,Math.min(maxExt,parseInt(v,10)||0));drawExt()}}),field("Reason","extreason-"+stage,ext.reason,{hint:"Say what you are waiting for and when you expect it",oninput:v=>{ext.reason=v;drawExt()}}),field("Date you will update them","extupd-"+stage,ext.update,{type:"date",hint:"The Code asks you to agree how often you will update the resident",oninput:v=>{ext.update=v;drawExt()}})),
     extPre,
     !c[eKey]&&today()>addWD(c[ackKey],stage===1?RULES.s1:RULES.s2)?el("p",{class:"flag",text:"The original deadline has already passed. Tell the resident now, and expect the late response to show in the yearly report."}):null,
-    el("div",{class:"row"},copyBtn(()=>extPre.textContent),el("button",{type:"button",text:"Record the extension",onclick:async()=>{if(!ext.days||!ext.reason.trim())return;c[eKey]={days:ext.days,reason:ext.reason,told:today()};await save();rerender()}}))));
+    el("div",{class:"row"},copyBtn(()=>extPre.textContent),el("button",{type:"button",text:"Record the extension",onclick:async()=>{if(!ext.days||!ext.reason.trim())return;c[eKey]={days:ext.days,reason:ext.reason,update:ext.update||"",told:today()};await save();rerender()}}))));
 
   /* response */
   const pre=el("pre",{class:"letter",text:responseLetter(c,cfg,stage)});
@@ -388,7 +388,11 @@ function stageBlock(c,stage,rerender){
   const need=()=>[["The stage",true],["What the complaint is about",!!(c.definition||"").trim()],["The decision",!!r.decision],["Reasons for the decision",!!(r.reasons||"").trim()],["Any remedy offered",!!(r.remedy||"").trim()],["Anything still to be done",!!(r.outstanding||"").trim()],[stage===1?"How to ask for stage 2":"How to go to the Ombudsman",true]];
   const approve=el("button",{type:"button",text:"I have read it. Mark as sent"});
   const sentDate=el("input",{id:"sent-date-"+stage,type:"date",value:r.sent||today()});
-  const redraw=()=>{pre.textContent=responseLetter(c,cfg,stage);const n=need();checks.replaceChildren(...n.map(x=>el("li",{class:x[1]?"y":"",text:x[0]})));approve.disabled=!n.every(x=>x[1])};
+  const soft=el("p",{class:"flag"});
+  const redraw=()=>{pre.textContent=responseLetter(c,cfg,stage);const all=[r.reasons,r.remedy,r.outstanding].join(" "),w=[];
+    if(/\b(next (week|month|mon|tues|wednes|thurs|fri)|tomorrow|soon|shortly|in due course|within \w+ (days?|weeks?))/i.test(all))w.push("Give actual dates. Phrases like 'next Tuesday' or 'within three weeks' are unclear when the letter is read later.");
+    if((/£|\bpounds?\b/i.test(r.remedy||"")||(r.remedies||[]).includes("A payment"))&&!/because|reflect|for the|in recognition/i.test(r.remedy||""))w.push("Say what the payment is for and how you reached the amount.");
+    soft.textContent=w.join(" ");const n=need();checks.replaceChildren(...n.map(x=>el("li",{class:x[1]?"y":"",text:x[0]})));approve.disabled=!n.every(x=>x[1])};
   const dStatus=el("p",{class:"mute"});
   async function draft(){
     if(!S.sample)return;dStatus.textContent="Drafting…";
@@ -410,11 +414,12 @@ function stageBlock(c,stage,rerender){
     sameHandler?el("p",{class:"flag",text:"Stage 2 has to be considered by someone who did not handle stage 1."}):null,
     S.sample?el("div",{class:"row"},el("button",{class:"ghost",type:"button",text:"Draft these boxes for me",onclick:draft}),dStatus):null,
     field("Decision","dec-"+stage,r.decision,{options:["","upheld","partly upheld","not upheld"],onchange:v=>{r.decision=v;redraw();save()}}),
-    field("Reasons","reasons-"+stage,r.reasons,{area:true,rows:5,oninput:v=>{r.reasons=v;redraw()},onchange:save}),
-    field("What you will do to put things right","remedy-"+stage,r.remedy,{area:true,hint:"If nothing, say so and why",oninput:v=>{r.remedy=v;redraw()},onchange:save}),
+    field("Reasons","reasons-"+stage,r.reasons,{area:true,rows:5,hint:"Take each point of the complaint in turn: what you found, the evidence, and whether you agree. If partly upheld, say which parts.",oninput:v=>{r.reasons=v;redraw()},onchange:save}),
+    field("What you will do to put things right","remedy-"+stage,r.remedy,{area:true,hint:"Think about the impact on the resident: inconvenience, distress, loss of use, costs. If you offer a payment, say how you reached the amount. If nothing, say so and why.",oninput:v=>{r.remedy=v;redraw()},onchange:save}),
+    el("p",{class:"mute",text:"Kinds of remedy, for your records and the yearly report. These do not appear in the letter."}),
     el("div",{class:"row"},REMEDIES.map((m,i)=>el("label",{for:"rem-"+stage+"-"+i,style:"flex-direction:row;align-items:center;font-weight:400"},el("input",{id:"rem-"+stage+"-"+i,type:"checkbox",style:"width:auto",checked:(r.remedies||[]).includes(m),onchange:e=>{r.remedies=(r.remedies||[]).filter(x=>x!==m);if(e.target.checked)r.remedies.push(m);redraw();save()}}),m))),
     field("What is still to be done, and by when","out-"+stage,r.outstanding,{area:true,rows:2,oninput:v=>{r.outstanding=v;redraw()},onchange:save}),
-    el("h3",{text:"The Code says the letter must include"}),checks,pre,
+    el("h3",{text:"The Code says the letter must include"}),checks,soft,pre,
     rLate?el("p",{class:"flag",text:"This went out after the deadline. It will show in the yearly report."}):null,
     el("div",{class:"row"},copyBtn(()=>pre.textContent),el("label",{for:"sent-date-"+stage},"Sent on",sentDate),approve)));
   approve.addEventListener("click",async()=>{if(sameHandler)return;r.sent=sentDate.value||today();await save();rerender()});
@@ -429,6 +434,7 @@ function viewCase(id){
     el("h2",{},c.resident," ",c.example?el("span",{class:"tag",text:"Example"}):null),
     el("p",{class:"mute",text:(c.category||"")+" · "+(c.address||"")+" · "+(c.channel||"")}),
     rail(st),
+    /mould|heating/i.test(c.category||"")||(c.needs||"").trim()?el("p",{class:"flag",text:"Check now whether there is a risk to health or safety. If there is, act on it today. Repairs do not wait for the complaint response."}):null,
     el("p",{},el("b",{text:"They said: "}),c.summary),c.outcome?el("p",{},el("b",{text:"They want: "}),c.outcome):null,
     field("To allow for","needs-edit",c.needs,{area:true,rows:2,hint:"Age, health, disability, language, agreed adjustments",oninput:v=>c.needs=v,onchange:()=>saveCase(c)}),
     field("Acting for them","rep-edit",c.rep,{hint:"Leave blank if the resident is complaining themselves",oninput:v=>c.rep=v,onchange:()=>saveCase(c)}),
